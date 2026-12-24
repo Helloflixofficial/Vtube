@@ -1,5 +1,6 @@
 // ============================================================
-// components/Settings/SettingsPanel.tsx — BongoCat-style settings
+// components/Settings/SettingsPanel.tsx — Responsive Sidebar
+// Supports Light (default white/lavender) & Dark studio themes
 // ============================================================
 
 import { type FC } from 'react';
@@ -10,19 +11,24 @@ import AppearanceTab from './tabs/AppearanceTab';
 import GeneralTab from './tabs/GeneralTab';
 
 const TABS = [
-  { id: 'avatar',      label: 'Avatar',        icon: '🎭' },
-  { id: 'camera',      label: 'Camera & Mic',  icon: '📷' },
-  { id: 'appearance',  label: 'Appearance',    icon: '🎨' },
-  { id: 'general',     label: 'General',       icon: '⚙️' },
+  { id: 'avatar',     label: 'Avatar',     icon: '🎭' },
+  { id: 'camera',     label: 'Audio & Mic', icon: '🎙️' },
+  { id: 'appearance', label: 'Theme',      icon: '🎨' },
+  { id: 'general',    label: 'General',    icon: '⚙️' },
 ] as const;
 
 const SettingsPanel: FC = () => {
-  const settingsOpen = useAppStore((s) => s.settingsOpen);
-  const settingsTab  = useAppStore((s) => s.settingsTab);
+  const settingsOpen    = useAppStore((s) => s.settingsOpen);
+  const settingsTab     = useAppStore((s) => s.settingsTab);
+  const settings        = useAppStore((s) => s.settings);
+  const cameraActive    = useAppStore((s) => s.cameraActive);
   const setSettingsOpen = useAppStore((s) => s.setSettingsOpen);
   const setSettingsTab  = useAppStore((s) => s.setSettingsTab);
+  const updateSettings  = useAppStore((s) => s.updateSettings);
 
   if (!settingsOpen) return null;
+
+  const isDark = (settings.uiTheme ?? 'light') === 'dark';
 
   const renderTab = () => {
     switch (settingsTab) {
@@ -42,23 +48,43 @@ const SettingsPanel: FC = () => {
         onClick={() => setSettingsOpen(false)}
       />
 
-      <div className="settings-panel" id="settings-panel">
-
+      <aside className="settings-panel" id="settings-panel" aria-label="Settings sidebar">
         {/* Header */}
         <div className="settings-header">
-          <span className="settings-title">Settings</span>
-          <button
-            id="settings-close-btn"
-            className="settings-close-btn"
-            onClick={() => setSettingsOpen(false)}
-            title="Close settings"
-            aria-label="Close settings"
-          >
-            ✕
-          </button>
+          <div className="settings-header-left">
+            <span className="settings-title">Settings</span>
+            <span className="settings-status-badge">
+              <span className="settings-status-dot" />
+              {cameraActive || settings.micEnabled ? 'Connected' : 'Ready'}
+            </span>
+          </div>
+          <div className="settings-header-actions">
+            <label
+              className="toggle-switch"
+              title={isDark ? 'Switch to Light (White) Mode' : 'Switch to Dark Mode'}
+            >
+              <input
+                id="chk-ui-theme"
+                type="checkbox"
+                checked={isDark}
+                onChange={(e) => updateSettings({ uiTheme: e.target.checked ? 'dark' : 'light' })}
+                aria-label="Toggle dark mode"
+              />
+              <span className="toggle-slider" />
+            </label>
+            <button
+              id="settings-close-btn"
+              className="settings-close-btn"
+              onClick={() => setSettingsOpen(false)}
+              title="Close settings"
+              aria-label="Close settings"
+            >
+              ✕
+            </button>
+          </div>
         </div>
 
-        {/* Tabs */}
+        {/* Icon-above-label responsive tab strip */}
         <div className="settings-tabs" role="tablist">
           {TABS.map((tab) => (
             <button
@@ -69,22 +95,24 @@ const SettingsPanel: FC = () => {
               className={`settings-tab ${settingsTab === tab.id ? 'active' : ''}`}
               onClick={() => setSettingsTab(tab.id)}
             >
-              <span className="tab-icon">{tab.icon}</span>
-              <span>{tab.label}</span>
+              <span className="tab-icon" aria-hidden="true">{tab.icon}</span>
+              <span className="tab-label">{tab.label}</span>
             </button>
           ))}
         </div>
 
-        {/* Tab content */}
-        <div style={{ flex: 1, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+        {/* Scrollable tab body */}
+        <div className="settings-body">
           {renderTab()}
         </div>
 
         {/* Footer */}
         <div className="settings-footer">
-          <div className="version-info">PNG VTuber v0.1.0 — All settings saved automatically</div>
+          <div className="version-info">
+            PNG VTuber v0.1.0 · Auto-saved · {isDark ? 'Dark' : 'Light'} Mode
+          </div>
         </div>
-      </div>
+      </aside>
     </div>
   );
 };

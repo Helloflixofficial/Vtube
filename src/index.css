@@ -1,24 +1,45 @@
 /* ================================================================
-   PNG VTuber — Global Design System (Transparent / Frameless)
+   PNG VTuber — Global Design System (Light Default + Dark Mode)
    ================================================================ */
 
-:root {
-  /* Glass surface colors */
-  --glass:        rgba(12, 12, 20, 0.82);
-  --glass-light:  rgba(20, 20, 35, 0.75);
-  --glass-border: rgba(255, 255, 255, 0.08);
-  --glass-hover:  rgba(255, 255, 255, 0.06);
+:root,
+[data-theme="dark"] {
+  /* Surfaces */
+  --panel-bg:       rgba(19, 18, 30, 0.96);
+  --card-bg:        rgba(255, 255, 255, 0.045);
+  --card-bg-hover:  rgba(255, 255, 255, 0.08);
+  --tab-track-bg:   rgba(255, 255, 255, 0.04);
+  --tab-active-bg:  rgba(124, 58, 237, 0.22);
+  --glass:          rgba(16, 15, 26, 0.88);
+  --glass-light:    rgba(24, 22, 38, 0.82);
+  --glass-border:   rgba(255, 255, 255, 0.09);
+  --glass-hover:    rgba(255, 255, 255, 0.06);
+  --input-bg:       rgba(255, 255, 255, 0.06);
+  --slider-track:   rgba(255, 255, 255, 0.14);
+  --toggle-track:   rgba(255, 255, 255, 0.14);
+  --scrollbar-thumb: rgba(255, 255, 255, 0.16);
+  --backdrop-bg:    rgba(0, 0, 0, 0.5);
+  --panel-shadow:   -16px 0 48px rgba(0, 0, 0, 0.45);
+  --card-shadow:    0 2px 8px rgba(0, 0, 0, 0.22);
+  --expr-label-bg:  rgba(18, 17, 29, 0.85);
+  --expr-label-text:#f3f2f8;
+  --info-bg:        rgba(124, 58, 237, 0.12);
+  --info-border:    rgba(124, 58, 237, 0.28);
+  --info-text:      #c4b5fd;
+  --pill-ok-bg:     rgba(34, 197, 94, 0.14);
+  --pill-ok-border: rgba(34, 197, 94, 0.35);
+  --pill-ok-text:   #4ade80;
 
   /* Accent palette */
-  --accent:        #7c3aed;
-  --accent-light:  #9d5cf5;
-  --accent-glow:   rgba(124, 58, 237, 0.4);
-  --accent-2:      #ec4899;
+  --accent:         #7c3aed;
+  --accent-light:   #a78bfa;
+  --accent-glow:    rgba(124, 58, 237, 0.36);
+  --accent-2:       #ec4899;
 
   /* Text */
-  --text:          #f1f1f8;
-  --text-muted:    #8888aa;
-  --text-subtle:   #4a4a70;
+  --text:           #f3f2f8;
+  --text-muted:     #9b96b8;
+  --text-subtle:    #6e698d;
 
   /* Semantic */
   --success:  #22c55e;
@@ -31,16 +52,52 @@
   --sp-md: 16px;  --sp-lg: 24px;
 
   /* Radius */
-  --r-sm:   6px;  --r-md: 12px;
+  --r-sm:   8px;  --r-md: 12px;
   --r-lg:   18px; --r-full: 9999px;
 
   /* Transitions */
-  --tx-fast:   0.12s cubic-bezier(.4,0,.2,1);
+  --tx-fast:   0.14s cubic-bezier(.4,0,.2,1);
   --tx-normal: 0.22s cubic-bezier(.4,0,.2,1);
 
   /* Typography */
-  --font-sans: 'Inter', system-ui, sans-serif;
-  --font-display: 'Outfit', 'Inter', sans-serif;
+  --font-sans: 'Inter', system-ui, -apple-system, sans-serif;
+  --font-display: 'Outfit', 'Inter', system-ui, sans-serif;
+}
+
+/* ── Light / White Mode (Default Kawaii Studio Theme) ─────── */
+[data-theme="light"] {
+  --panel-bg:       rgba(250, 248, 255, 0.98);
+  --card-bg:        #ffffff;
+  --card-bg-hover:  #f5f1fc;
+  --tab-track-bg:   #f1ecfa;
+  --tab-active-bg:  #ffffff;
+  --glass:          rgba(252, 250, 255, 0.94);
+  --glass-light:    rgba(255, 255, 255, 0.9);
+  --glass-border:   #e4dcf4;
+  --glass-hover:    #f4f0fc;
+  --input-bg:       #ffffff;
+  --slider-track:   #e2daf3;
+  --toggle-track:   #ddd5ee;
+  --scrollbar-thumb: #cfc4e6;
+  --backdrop-bg:    rgba(40, 28, 70, 0.24);
+  --panel-shadow:   -14px 0 38px rgba(72, 48, 128, 0.14);
+  --card-shadow:    0 2px 8px rgba(88, 60, 150, 0.06);
+  --expr-label-bg:  #ffffff;
+  --expr-label-text:#33284f;
+  --info-bg:        #f3eeff;
+  --info-border:    #dfd3fa;
+  --info-text:      #5b3ea8;
+  --pill-ok-bg:     #e8fbf0;
+  --pill-ok-border: #b9eccd;
+  --pill-ok-text:   #15803d;
+
+  --accent:         #8b5cf6;
+  --accent-light:   #7c3aed;
+  --accent-glow:    rgba(139, 92, 246, 0.24);
+
+  --text:           #2c2344;
+  --text-muted:     #6e6488;
+  --text-subtle:    #9389ad;
 }
 
 /* ── Reset ──────────────────────────────────────────────── */
@@ -64,9 +121,9 @@ body {
 #root { width: 100%; height: 100%; }
 
 /* ── Scrollbar ──────────────────────────────────────────── */
-::-webkit-scrollbar { width: 5px; }
+::-webkit-scrollbar { width: 5px; height: 5px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 4px; }
+::-webkit-scrollbar-thumb { background: var(--scrollbar-thumb); border-radius: 999px; }
 
 /* ── Typography ─────────────────────────────────────────── */
 h1,h2,h3,h4 { font-family: var(--font-display); font-weight: 700; }
@@ -76,26 +133,21 @@ button {
   cursor: pointer;
   border: none;
   outline: none;
-  transition: all var(--tx-fast);
+  transition: background var(--tx-fast), color var(--tx-fast), border-color var(--tx-fast), transform var(--tx-fast), box-shadow var(--tx-fast);
 }
 
 /* ── Keyframes ──────────────────────────────────────────── */
 @keyframes fadeIn {
-  from { opacity: 0; transform: translateY(6px); }
-  to   { opacity: 1; transform: translateY(0); }
+  from { opacity: 0; }
+  to   { opacity: 1; }
 }
 @keyframes slideInRight {
-  from { opacity: 0; transform: translateX(28px); }
+  from { opacity: 0; transform: translateX(24px); }
   to   { opacity: 1; transform: translateX(0); }
 }
 @keyframes blink-dot {
   0%,100% { opacity: 1; }
-  50%     { opacity: 0.3; }
-}
-@keyframes pulse-ring {
-  0%   { box-shadow: 0 0 0 0 var(--accent-glow); }
-  70%  { box-shadow: 0 0 0 8px transparent; }
-  100% { box-shadow: 0 0 0 0 transparent; }
+  50%     { opacity: 0.35; }
 }
 @keyframes spin {
   to { transform: rotate(360deg); }
@@ -103,55 +155,56 @@ button {
 
 /* ── Toggle switch ──────────────────────────────────────── */
 .toggle-switch {
-  position: relative; width: 42px; height: 22px; flex-shrink: 0;
+  position: relative; width: 40px; height: 22px; flex-shrink: 0; display: inline-flex;
 }
 .toggle-switch input { opacity:0; width:0; height:0; position:absolute; }
 .toggle-slider {
   position: absolute; inset: 0;
-  background: rgba(255,255,255,0.1);
+  background: var(--toggle-track);
   border: 1px solid var(--glass-border);
   border-radius: var(--r-full);
   cursor: pointer;
-  transition: all var(--tx-normal);
+  transition: background var(--tx-normal), border-color var(--tx-normal);
 }
 .toggle-slider::before {
   content:'';
   position: absolute;
-  width: 14px; height: 14px;
-  left: 3px; top: 50%;
+  width: 16px; height: 16px;
+  left: 2px; top: 50%;
   transform: translateY(-50%);
-  background: var(--text-muted);
+  background: #fff;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.22);
   border-radius: 50%;
-  transition: all var(--tx-normal);
+  transition: transform var(--tx-normal);
 }
 .toggle-switch input:checked + .toggle-slider {
-  background: var(--accent);
+  background: linear-gradient(135deg, #8b5cf6, #7c3aed);
   border-color: var(--accent);
 }
 .toggle-switch input:checked + .toggle-slider::before {
-  transform: translate(20px,-50%);
-  background: #fff;
+  transform: translate(18px,-50%);
 }
 
 /* ── Range slider ───────────────────────────────────────── */
 input[type="range"] {
   -webkit-appearance: none;
-  width: 100%; height: 3px;
-  background: rgba(255,255,255,0.1);
-  border: none; border-radius: 2px;
+  width: 100%; height: 5px;
+  background: var(--slider-track);
+  border: none; border-radius: 999px;
   cursor: pointer; outline: none;
 }
 input[type="range"]::-webkit-slider-thumb {
   -webkit-appearance: none;
-  width: 14px; height: 14px;
+  width: 15px; height: 15px;
   border-radius: 50%;
-  background: var(--accent);
-  box-shadow: 0 0 8px var(--accent-glow);
+  background: #ffffff;
+  border: 2.5px solid var(--accent);
+  box-shadow: 0 2px 8px var(--accent-glow);
   cursor: pointer;
-  transition: all var(--tx-fast);
+  transition: transform var(--tx-fast), box-shadow var(--tx-fast);
 }
 input[type="range"]::-webkit-slider-thumb:hover {
-  transform: scale(1.2);
+  transform: scale(1.16);
 }
 
 /* ── Select ─────────────────────────────────────────────── */
@@ -159,14 +212,14 @@ select {
   font-family: var(--font-sans);
   font-size: 12px;
   color: var(--text);
-  background: rgba(255,255,255,0.06);
+  background: var(--input-bg);
   border: 1px solid var(--glass-border);
   border-radius: var(--r-sm);
   padding: 7px 30px 7px 10px;
   outline: none;
   cursor: pointer;
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237e7ea8' stroke-width='2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%238b5cf6' stroke-width='2.2'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 10px center;
   transition: border-color var(--tx-fast);

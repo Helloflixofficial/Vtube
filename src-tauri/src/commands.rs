@@ -5,6 +5,9 @@
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
 
+use crate::overlay_server::{OverlayServer, OverlayServerStatus, OverlayState};
+use crate::platform::{self, PlatformCapabilities};
+use crate::profiles;
 use crate::state::{AppState, Settings};
 
 // ─── Settings ────────────────────────────────────────────
@@ -41,6 +44,22 @@ pub fn minimize_window(app: AppHandle) -> Result<(), String> {
     Ok(())
 }
 
+/// Toggle maximize/restore on the main window natively.
+#[tauri::command]
+pub fn toggle_maximize_window(app: AppHandle) -> Result<bool, String> {
+    if let Some(window) = app.get_webview_window("main") {
+        let is_max = window.is_maximized().map_err(|e| e.to_string())?;
+        if is_max {
+            window.unmaximize().map_err(|e| e.to_string())?;
+            return Ok(false);
+        } else {
+            window.maximize().map_err(|e| e.to_string())?;
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
 #[tauri::command]
 pub fn hide_window(app: AppHandle) -> Result<(), String> {
     if let Some(window) = app.get_webview_window("main") {
@@ -60,19 +79,71 @@ pub fn exit_app(app: AppHandle) -> Result<(), String> {
 /// Open Windows Camera Privacy Settings so the user can allow camera access.
 #[tauri::command]
 pub async fn open_camera_settings() -> Result<(), String> {
-    #[cfg(target_os = "windows")]
-    {
-        std::process::Command::new("cmd")
-            .args(["/c", "start", "", "ms-settings:privacy-webcam"])
-            .spawn()
-            .map_err(|e| format!("Failed to open settings: {e}"))?;
-    }
-    #[cfg(not(target_os = "windows"))]
-    {
-        // macOS / Linux camera settings
-        let _ = std::process::Command::new("open")
-            .arg("x-apple.systempreferences:com.apple.preference.security?Privacy_Camera")
-            .spawn();
+    platform::open_camera_privacy_settings()
+}
+
+// ─── Additive window & platform controls ────────────────
+
+/// Toggle mouse click-through on the main avatar window.
+#[tauri::command]
+pub fn set_click_through(app: AppHandle, value: bool) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("main") {
+        window
+            .set_ignore_cursor_events(value)
+            .map_err(|e| e.to_string())?;
     }
     Ok(())
+}
+
+/// Report platform capabilities (OS, click-through, hotkey notes, Spout/Syphon).
+#[tauri::command]
+pub fn get_platform_capabilities() -> PlatformCapabilities {
+    platform::capabilities()
+}
+
+// ─── Local Browser-Source Overlay Server ────────────────
+
+#[tauri::command]
+pub async fn start_overlay_server(
+    port: u16,
+    server: State<'_, Arc<OverlayServer>>,
+) -> Result<OverlayServerStatus, String> {
+    server.start(port).await
+}
+
+#[tauri::command]
+pub fn stop_overlay_server(server: State<'_, Arc<OverlayServer>>) -> OverlayServerStatus {
+    server.stop()
+}
+
+#[tauri::command]
+pub fn get_overlay_server_status(server: State<'_, Arc<OverlayServer>>) -> OverlayServerStatus {
+    server.status()
+}
+
+#[tauri::command]
+pub fn publish_overlay_state(
+    next: OverlayState,
+    server: State<'_, Arc<OverlayServer>>,
+) -> Result<(), String> {
+    server.publish_state(next);
+    Ok(())
+}
+
+// ─── Named Profiles ─────────────────────────────────────
+
+#[tauri::command]
+pub fn save_profile(name: String, settings: Settings) -> Result<String, String> {
+    let path = profiles::save_profile(&name, &settings)?;
+    Ok(path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub fn load_profile(name: String) -> Result<Settings, String> {
+    profiles::load_profile(&name)
+}
+
+#[tauri::command]
+pub fn list_profiles() -> Result<Vec<String>, String> {
+    profiles::list_profiles()
 }

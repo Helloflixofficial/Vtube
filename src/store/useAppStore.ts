@@ -97,7 +97,11 @@ function loadSettings(): AppSettings {
 }
 
 function persist(s: AppSettings) {
-  try { localStorage.setItem(SETTINGS_KEY, JSON.stringify(s)); } catch {}
+  try {
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(s));
+  } catch (err) {
+    console.warn('[VTuber] Failed to persist settings to localStorage:', err);
+  }
 }
 
 const ZERO_METRICS: FaceMetrics = {
@@ -113,7 +117,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   settingsOpen:    false,
   settingsTab:     'avatar',
   isAlwaysOnTop:   false,
-  isHeadless:      false,
+  isHeadless:      true,
   settings:        loadSettings(),
   trackingStatus:  'idle',
   trackingError:   null,

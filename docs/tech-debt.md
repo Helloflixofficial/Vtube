@@ -1,0 +1,13 @@
+# Deferred Tech Debt
+
+Items intentionally deferred during the autonomous Audit → Fix → Verify loop to avoid breaking existing APIs or adding unapproved dependencies.
+
+| File | Issue / Idea | Reason Deferred | Suggested Fix |
+|------|--------------|-----------------|---------------|
+| `src/hooks/useMicSpeech.ts` | Uses Web Audio API in the webview instead of native `cpal` + lock-free ring buffer + `rustfft` | Requires adding heavy native Rust crates and refactoring the audio pipeline | Migrate audio analysis to a dedicated Rust thread in `src-tauri` with a ring buffer and emit throttled state updates |
+| `src/components/Settings/tabs/GeneralTab.tsx:10` | `getCurrentWindow()` throws at module load if opened directly in a normal browser outside Tauri | Expected in desktop Tauri runtime; fixing cleanly requires a runtime guard helper across Tauri API callers | Guard `window.__TAURI_INTERNALS__` before calling `getCurrentWindow()` if browser preview support is desired |
+| `src-tauri/src/overlay_server.rs` | `POST /api/state` accepts requests with permissive CORS (`*`) and no local token auth | Kept frictionless for local OBS/Stream Deck scripts on `127.0.0.1` | Add an optional bearer token or restrict `Origin` header for untrusted browser pages |
+| `src-tauri/src/lib.rs` | Tray events `tray-toggle-motion`, `tray-motion-preset`, `tray-toggle-autostart`, `tray-check-updates`, and `tray-overlay-server-status` are emitted by Rust but have no frontend UI handlers yet | Motion presets, autostart toggle, and updater UI don't exist yet in the React app | Add matching settings controls and event listeners when implementing those features |
+| `src-tauri/Cargo.toml` | Native `global-hotkey`, `obws`, `ort`, `wasmtime`, and Spout2/Syphon outputs are not installed | Heavy dependencies / native SDKs would significantly increase build times and risk API churn | Introduce behind optional Cargo feature flags per milestone in `docs/roadmap.md` |
+| `src/components/Settings/tabs/AvatarTab.tsx` | Custom PNG images are stored as base64 in `localStorage` (~5–10 MB browser quota) | Changing storage backend would alter existing persistence format | Store uploaded images as files in the app data directory via Tauri IPC and save only file references |
+| `src/components/AvatarDisplay/AvatarDisplay.tsx` | Live `expression`/`speaking`/`micLevel` state is not yet auto-published to `publish_overlay_state` | Avoids unnecessary IPC traffic when the browser-source server is stopped | Poll `get_overlay_server_status` or subscribe to `tray-overlay-server-status` and push updates only when running |

@@ -1,12 +1,14 @@
 // ============================================================
 // components/Settings/tabs/AppearanceTab.tsx
+// Minimal Theme tab: Mirror, Keep Inside Screen, Opacity,
+// Corner Radius, and Background Color Presets
 // ============================================================
 
 import { type FC } from 'react';
 import { useAppStore } from '../../../store/useAppStore';
 
 const BG_PRESETS = [
-  { label: 'Transparent',  value: 'transparent',  isTransparent: true },
+  { label: 'Transparent',  value: 'transparent', isTransparent: true },
   { label: 'Pure Black',   value: '#000000' },
   { label: 'Dark',         value: '#07070e' },
   { label: 'Deep Purple',  value: '#0d0515' },
@@ -21,84 +23,82 @@ const AppearanceTab: FC = () => {
 
   return (
     <div className="settings-content">
-
-      {/* ── Avatar Scale ─────────────────────────── */}
       <div className="settings-section">
-        <div className="settings-section-title">Avatar Size</div>
+        <div className="settings-section-title">Display</div>
+
+        <div className="settings-row">
+          <div className="settings-row-label">
+            <span className="settings-row-title">🪞 Mirror Mode</span>
+            <span className="settings-row-desc">Flip your PNG avatar horizontally</span>
+          </div>
+          <label className="toggle-switch">
+            <input
+              id="chk-mirror-avatar"
+              type="checkbox"
+              checked={!!settings.mirrorAvatar}
+              onChange={(e) => updateSettings({ mirrorAvatar: e.target.checked })}
+            />
+            <span className="toggle-slider" />
+          </label>
+        </div>
+
+        <div className="settings-row">
+          <div className="settings-row-label">
+            <span className="settings-row-title">📌 Keep Inside Screen</span>
+            <span className="settings-row-desc">Stops dragging avatar off-screen</span>
+          </div>
+          <label className="toggle-switch">
+            <input
+              id="chk-keep-inside"
+              type="checkbox"
+              checked={settings.keepInsideScreen ?? true}
+              onChange={(e) => updateSettings({ keepInsideScreen: e.target.checked })}
+            />
+            <span className="toggle-slider" />
+          </label>
+        </div>
+
         <div className="slider-row">
           <div className="slider-header">
-            <span className="slider-label">Scale</span>
-            <span className="slider-value">{settings.avatarScale.toFixed(2)}×</span>
+            <span className="slider-label">Opacity</span>
+            <span className="slider-value">{settings.avatarOpacity ?? 100}%</span>
           </div>
           <input
-            id="slider-avatar-scale"
-            type="range" min={0.3} max={2.5} step={0.05}
-            value={settings.avatarScale}
-            onChange={(e) => updateSettings({ avatarScale: parseFloat(e.target.value) })}
+            id="slider-avatar-opacity"
+            type="range"
+            min={10}
+            max={100}
+            step={1}
+            value={settings.avatarOpacity ?? 100}
+            onChange={(e) => updateSettings({ avatarOpacity: parseInt(e.target.value, 10) })}
           />
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, color: 'var(--text-subtle)', marginTop: 2 }}>
-            <span>Tiny (0.3×)</span>
-            <span>Giant (2.5×)</span>
+        </div>
+
+        <div className="slider-row">
+          <div className="slider-header">
+            <span className="slider-label">Corner Radius</span>
+            <span className="slider-value">{settings.windowCornerRadius ?? 4}%</span>
+          </div>
+          <input
+            id="slider-corner-radius"
+            type="range"
+            min={0}
+            max={50}
+            step={1}
+            value={settings.windowCornerRadius ?? 4}
+            onChange={(e) => updateSettings({ windowCornerRadius: parseInt(e.target.value, 10) })}
+          />
+          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, color: 'var(--text-subtle)' }}>
+            <span>Square (0%)</span>
+            <span>Round (50%)</span>
           </div>
         </div>
       </div>
 
-      {/* ── Reposition Avatar ───────────────────────── */}
       <div className="settings-section">
-        <div className="settings-section-title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          <span>Reposition Position</span>
-          <button id="btn-reset-position" className="btn-secondary" style={{ padding: '3px 8px', fontSize: 10 }}
-            onClick={() => updateSettings({ avatarOffsetX: 0, avatarOffsetY: 0 })}>
-            🔄 Reset Position
-          </button>
-        </div>
-        
-        <div className="info-box" style={{ marginBottom: 12 }}>
-          <span className="info-box-icon">💡</span>
-          <span>You can also <strong>click and drag</strong> the avatar directly inside the app window to move it!</span>
-        </div>
-
-        <div className="slider-row">
-          <div className="slider-header">
-            <span className="slider-label">Horizontal Offset (X)</span>
-            <span className="slider-value">{settings.avatarOffsetX ?? 0}px</span>
-          </div>
-          <input
-            id="slider-avatar-x"
-            type="range" min={-300} max={300} step={1}
-            value={settings.avatarOffsetX ?? 0}
-            onChange={(e) => updateSettings({ avatarOffsetX: parseInt(e.target.value) })}
-          />
-        </div>
-
-        <div className="slider-row" style={{ marginTop: 10 }}>
-          <div className="slider-header">
-            <span className="slider-label">Vertical Offset (Y)</span>
-            <span className="slider-value">{settings.avatarOffsetY ?? 0}px</span>
-          </div>
-          <input
-            id="slider-avatar-y"
-            type="range" min={-300} max={300} step={1}
-            value={settings.avatarOffsetY ?? 0}
-            onChange={(e) => updateSettings({ avatarOffsetY: parseInt(e.target.value) })}
-          />
-        </div>
-      </div>
-
-      {/* ── Background ───────────────────────────── */}
-      <div className="settings-section">
-        <div className="settings-section-title">Background</div>
-
-        <div className="info-box">
-          <span className="info-box-icon">💡</span>
-          <span>
-            Use <strong>Transparent</strong> to overlay avatar on your desktop.
-            Use <strong>Green Chroma</strong> for OBS green screen key.
-          </span>
-        </div>
+        <div className="settings-section-title">Presets Background Color</div>
 
         <div className="settings-row settings-row-full">
-          <span className="settings-row-title">Presets</span>
           <div className="bg-swatches">
             {BG_PRESETS.map((p) => (
               <button
@@ -114,7 +114,6 @@ const AppearanceTab: FC = () => {
                 }}
               />
             ))}
-            {/* Custom color picker */}
             <input
               id="bg-color-custom"
               type="color"
@@ -122,9 +121,13 @@ const AppearanceTab: FC = () => {
               value={settings.backgroundColor === 'transparent' ? '#000000' : settings.backgroundColor}
               onChange={(e) => updateSettings({ backgroundColor: e.target.value })}
               style={{
-                width: 30, height: 30, borderRadius: 7,
+                width: 30,
+                height: 30,
+                borderRadius: 7,
                 border: '2px solid var(--glass-border)',
-                background: 'none', cursor: 'pointer', padding: 2,
+                background: 'none',
+                cursor: 'pointer',
+                padding: 2,
               }}
             />
           </div>
@@ -132,22 +135,7 @@ const AppearanceTab: FC = () => {
             Current: <code style={{ fontSize: 9 }}>{settings.backgroundColor}</code>
           </span>
         </div>
-
-        {/* Preview */}
-        <div style={{
-          height: 60, borderRadius: 10,
-          border: '1px solid var(--glass-border)',
-          background: settings.backgroundColor === 'transparent'
-            ? 'repeating-conic-gradient(#333 0% 25%, #444 0% 50%) 0 0 / 12px 12px'
-            : settings.backgroundColor,
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          fontSize: 11, color: 'rgba(255,255,255,0.4)',
-          transition: 'background 0.3s ease',
-        }}>
-          Background Preview
-        </div>
       </div>
-
     </div>
   );
 };

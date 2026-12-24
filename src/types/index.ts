@@ -32,6 +32,23 @@ export interface Sensitivity {
   blinkThreshold: number; // eye openness threshold for "happy tears"
 }
 
+export interface AvatarLayer {
+  id: string;
+  name: string;
+  role: 'default' | 'talking'; // 'default' = always shown, 'talking' = shown while speaking
+  src: string;
+}
+
+export const DEFAULT_AVATAR_LAYERS: AvatarLayer[] = [
+  { id: 'talking-2', name: 'Talking Image 2', role: 'talking', src: '' },
+  { id: 'talking-1', name: 'Talking Image 1', role: 'default', src: '' },
+  { id: 'default-1', name: 'Default 1', role: 'default', src: '' },
+  { id: 'default-2', name: 'Default 2', role: 'default', src: '' },
+  { id: 'default-3', name: 'Default 3', role: 'default', src: '' },
+  { id: 'default-4', name: 'Default 4', role: 'default', src: '' },
+  { id: 'default-5', name: 'Default 5', role: 'default', src: '' },
+];
+
 export interface AppSettings {
   cameraDeviceId:    string;
   showCameraPreview: boolean;
@@ -41,12 +58,41 @@ export interface AppSettings {
   sensitivity:       Sensitivity;
   autoStartCamera:   boolean;
   headlessMode:      boolean;
-  micEnabled:        boolean;
-  micSensitivity:    number; // 0-100 threshold
-  avatarOffsetX:     number;
+  micEnabled:             boolean;
+  micSensitivity:         number; // 0-100 threshold
+  noiseCompressorEnabled: boolean; // voice-only bandpass + compressor + spike rejection
+  noiseRejectionStrength: number; // 0-100 strictness for ignoring cars/bikes/claps
+  speakingBounceEnabled:  boolean; // false = swap to speaking image without bouncing
+  speakingHoldMs:         number; // anti-flicker hold duration after speech stops
+  uiTheme?:               'light' | 'dark'; // default: 'light' (soft white/lavender)
+  // BongoCat-inspired model & overlay features
+  mirrorAvatar?:          boolean; // flip avatar horizontally
+  avatarOpacity?:         number;  // 10-100 (%)
+  windowCornerRadius?:    number;  // 0-50 (%)
+  hideOnHover?:           boolean; // fade avatar out when pointer hovers it
+  hideOnHoverDelaySec?:   number;  // 0-10s delay before hover hide
+  hideOnIdle?:            boolean; // fade avatar out after inactivity
+  hideOnIdleDelaySec?:    number;  // 5-600s delay before idle hide
+  rememberLastExpression?: boolean;
+  lastExpression?:        Expression;
+  toggleRepeatedExpression?: boolean;
+  // Pointer tracking, breathing, key pop & onion-skin (BongoCat-inspired)
+  pointerTrackingEnabled?: boolean;
+  mirrorPointerX?:        boolean;
+  mirrorPointerY?:        boolean;
+  pointerStrength?:       number;  // 10-100 (%)
+  idleBreathingEnabled?:  boolean;
+  keyReactEnabled?:       boolean;
+  keepInsideScreen?:      boolean;
+  onionSkinEnabled?:      boolean;
+  avatarOffsetX:          number;
   avatarOffsetY:     number;
-  customImages:      Record<Expression, string>;
-  cameraMouthTrigger:boolean;
+  customImages:           Record<Expression, string>;
+  speakingImage?:         string; // optional dedicated talking image (Frame 1)
+  speakingImage2?:        string; // optional second talking frame (alternates while speaking)
+  defaultImages?:         string[]; // 5 quick-select default image slots on the left side
+  avatarLayers?:          AvatarLayer[]; // ordered PNG layer list (top item = frontmost)
+  cameraMouthTrigger:     boolean;
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -63,9 +109,32 @@ export const DEFAULT_SETTINGS: AppSettings = {
   },
   autoStartCamera: true,
   headlessMode:    false,
-  micEnabled:      true,
-  micSensitivity:  25, // 25% volume triggers speaking (less sensitive to background noise)
-  avatarOffsetX:   0,
+  micEnabled:             true,
+  micSensitivity:         25, // 25% volume triggers speaking (less sensitive to background noise)
+  noiseCompressorEnabled: true,
+  noiseRejectionStrength: 60,
+  speakingBounceEnabled:  true,
+  speakingHoldMs:         400,
+  uiTheme:                'light',
+  mirrorAvatar:           false,
+  avatarOpacity:          100,
+  windowCornerRadius:     4,
+  hideOnHover:            false,
+  hideOnHoverDelaySec:    0,
+  hideOnIdle:             false,
+  hideOnIdleDelaySec:     10,
+  rememberLastExpression: false,
+  lastExpression:         'normal',
+  toggleRepeatedExpression: true,
+  pointerTrackingEnabled: true,
+  mirrorPointerX:         false,
+  mirrorPointerY:         false,
+  pointerStrength:        55,
+  idleBreathingEnabled:   true,
+  keyReactEnabled:        true,
+  keepInsideScreen:       true,
+  onionSkinEnabled:       false,
+  avatarOffsetX:          0,
   avatarOffsetY:   0,
   customImages: {
     normal: '',
@@ -73,6 +142,10 @@ export const DEFAULT_SETTINGS: AppSettings = {
     happyTears: '',
     disturbed: '',
   },
+  speakingImage: '',
+  speakingImage2: '',
+  defaultImages: ['', '', '', '', ''],
+  avatarLayers: DEFAULT_AVATAR_LAYERS,
   cameraMouthTrigger: false,
 };
 

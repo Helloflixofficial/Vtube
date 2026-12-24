@@ -1,41 +1,79 @@
 // ============================================================
 // components/AvatarDisplay/AvatarDisplay.tsx
+// Fast, lightweight PNG layer renderer (no camera/MediaPipe overhead)
+// Keeps: live ordered layers, mic speaking swap, mirror, opacity,
+// drag-to-move, keep-inside-screen, scroll-zoom, double-click center.
 // ============================================================
 
 import { type FC, useRef, useEffect, useState } from 'react';
 import { useAppStore } from '../../store/useAppStore';
-import { useFaceTracking } from '../../hooks/useFaceTracking';
 import { useMicSpeech } from '../../hooks/useMicSpeech';
-import { EXPRESSION_META } from '../../types';
-import type { Expression } from '../../types';
+import { DEFAULT_AVATAR_LAYERS, type AvatarLayer } from '../../types';
 
-const EXPRESSIONS: Expression[] = ['normal', 'happy', 'happyTears', 'disturbed'];
+function resolveLayers(settings: {
+  avatarLayers?: AvatarLayer[];
+  speakingImage?: string;
+  speakingImage2?: string;
+  defaultImages?: string[];
+}): AvatarLayer[] {
+  if (Array.isArray(settings.avatarLayers) && settings.avatarLayers.length > 0) {
+    return settings.avatarLayers;
+  }
+  const defaults = Array.isArray(settings.defaultImages) ? settings.defaultImages : [];
+  return DEFAULT_AVATAR_LAYERS.map((layer) => {
+    if (layer.id === 'talking-1' && settings.speakingImage) return { ...layer, src: settings.speakingImage };
+    if (layer.id === 'talking-2' && settings.speakingImage2) return { ...layer, src: settings.speakingImage2 };
+    if (layer.id.startsWith('default-')) {
+      const idx = parseInt(layer.id.replace('default-', ''), 10) - 1;
+      if (defaults[idx]) return { ...layer, src: defaults[idx] };
+    }
+    return { ...layer };
+  });
+}
 
 const AvatarDisplay: FC = () => {
-  const videoRef     = useRef<HTMLVideoElement>(null);
-  const previewRef   = useRef<HTMLVideoElement>(null);
-  const expression   = useAppStore((s) => s.expression);
-  const cameraActive = useAppStore((s) => s.cameraActive);
-  const speaking     = useAppStore((s) => s.speaking);
-  const settings     = useAppStore((s) => s.settings);
+  const wrapperRef     = useRef<HTMLDivElement>(null);
+  const speaking       = useAppStore((s) => s.speaking);
+  const settings       = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
 
-  // Dragging logic to reposition avatar
-  const isDragging = useRef(false);
-  const startPos = useRef({ x: 0, y: 0 });
-  const startOffset = useRef({ x: 0, y: 0 });
-  const [localOffset, setLocalOffset] = useState({ x: settings.avatarOffsetX ?? 0, y: settings.avatarOffsetY ?? 0 });
+  // Dragging logic (ref-backed so fast drags never drop position)
+  const isDragging    = useRef(false);
+  const startPos      = useRef({ x: 0, y: 0 });
+  const startOffset   = useRef({ x: 0, y: 0 });
+  const dragOffsetRef = useRef({
+    x: settings.avatarOffsetX ?? 0,
+    y: settings.avatarOffsetY ?? 0,
+  });
+  const [localOffset, setLocalOffset] = useState({
+    x: settings.avatarOffsetX ?? 0,
+    y: settings.avatarOffsetY ?? 0,
+  });
 
-  // Keep local offset synced if settings are updated or reset from elsewhere
+  const clampOffset = (x: number, y: number) => {
+    if (!(settings.keepInsideScreen ?? true) || !wrapperRef.current) {
+      return { x, y };
+    }
+    const rect = wrapperRef.current.getBoundingClientRect();
+    const maxX = Math.max(80, Math.round(rect.width * 0.9));
+    const maxY = Math.max(80, Math.round(rect.height * 0.9));
+    return {
+      x: Math.min(maxX, Math.max(-maxX, x)),
+      y: Math.min(maxY, Math.max(-maxY, y)),
+    };
+  };
+
   useEffect(() => {
-    setLocalOffset({ x: settings.avatarOffsetX ?? 0, y: settings.avatarOffsetY ?? 0 });
+    const next = { x: settings.avatarOffsetX ?? 0, y: settings.avatarOffsetY ?? 0 };
+    dragOffsetRef.current = next;
+    setLocalOffset(next);
   }, [settings.avatarOffsetX, settings.avatarOffsetY]);
 
   const handlePointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return; // Left click only
+    if (e.button !== 0) return;
     isDragging.current = true;
     startPos.current = { x: e.clientX, y: e.clientY };
-    startOffset.current = { x: settings.avatarOffsetX ?? 0, y: settings.avatarOffsetY ?? 0 };
+    startOffset.current = { ...dragOffsetRef.current };
     e.currentTarget.setPointerCapture(e.pointerId);
   };
 
@@ -43,117 +81,134 @@ const AvatarDisplay: FC = () => {
     if (!isDragging.current) return;
     const dx = e.clientX - startPos.current.x;
     const dy = e.clientY - startPos.current.y;
-    setLocalOffset({
-      x: startOffset.current.x + dx,
-      y: startOffset.current.y + dy
-    });
+    const next = clampOffset(startOffset.current.x + dx, startOffset.current.y + dy);
+    dragOffsetRef.current = next;
+    setLocalOffset(next);
   };
 
   const handlePointerUp = (e: React.PointerEvent) => {
     if (!isDragging.current) return;
     isDragging.current = false;
-    e.currentTarget.releasePointerCapture(e.pointerId);
+    try { e.currentTarget.releasePointerCapture(e.pointerId); } catch {}
+    const clamped = clampOffset(dragOffsetRef.current.x, dragOffsetRef.current.y);
+    dragOffsetRef.current = clamped;
+    setLocalOffset(clamped);
     updateSettings({
-      avatarOffsetX: localOffset.x,
-      avatarOffsetY: localOffset.y,
+      avatarOffsetX: Math.round(clamped.x),
+      avatarOffsetY: Math.round(clamped.y),
     });
   };
 
-  // Start/stop face tracking based on cameraActive flag
-  useFaceTracking({
-    videoRef,
-    deviceId: settings.cameraDeviceId || undefined,
-    enabled: cameraActive,
-  });
+  const handleDoubleClick = () => {
+    const center = { x: 0, y: 0 };
+    dragOffsetRef.current = center;
+    setLocalOffset(center);
+    updateSettings({ avatarOffsetX: 0, avatarOffsetY: 0 });
+  };
 
-  // Start microphone level detection
+  // Start lightweight microphone detection
   useMicSpeech({
     enabled: settings.micEnabled,
     sensitivity: settings.micSensitivity,
+    noiseCompressorEnabled: settings.noiseCompressorEnabled ?? true,
+    noiseRejectionStrength: settings.noiseRejectionStrength ?? 60,
+    speakingHoldMs: settings.speakingHoldMs ?? 400,
   });
 
-  // Mirror the tracking video's stream to the preview pip
-  useEffect(() => {
-    const id = setInterval(() => {
-      if (previewRef.current && videoRef.current) {
-        const src = videoRef.current.srcObject;
-        if (previewRef.current.srcObject !== src) {
-          previewRef.current.srcObject = src;
-          if (src) previewRef.current.play().catch(() => {});
-        }
-      }
-    }, 500);
-    return () => clearInterval(id);
-  }, [cameraActive]);
+  const rawScale     = settings.avatarScale ?? 1.0;
+  const scale        = Number.isFinite(rawScale) ? Math.min(5.0, Math.max(0.2, rawScale)) : 1.0;
+  const safeOffsetX  = Number.isFinite(localOffset.x) ? localOffset.x : 0;
+  const safeOffsetY  = Number.isFinite(localOffset.y) ? localOffset.y : 0;
+  const mirrorScaleX = settings.mirrorAvatar ? -1 : 1;
+  const opacity      = Math.min(1, Math.max(0.1, (settings.avatarOpacity ?? 100) / 100));
 
-  const scale = settings.avatarScale ?? 1.0;
-  const displayExpression = speaking ? 'happy' : expression;
+  const [brokenLayerIds, setBrokenLayerIds] = useState<Record<string, boolean>>({});
+  useEffect(() => {
+    setBrokenLayerIds({});
+  }, [settings.avatarLayers, settings.speakingImage, settings.speakingImage2, settings.defaultImages]);
+
+  const orderedLayers = resolveLayers(settings);
+  const visibleLayers = orderedLayers.filter((l) => !!l.src && !brokenLayerIds[l.id]);
+  const hasAnyImage   = visibleLayers.length > 0;
 
   const handleWheel = (e: React.WheelEvent) => {
-    const direction = e.deltaY < 0 ? 1 : -1;
+    if (e.deltaY === 0) return;
     const step = 0.05;
-    const minScale = 0.1;
-    const maxScale = 5.0;
-    const newScale = Math.min(maxScale, Math.max(minScale, scale + direction * step));
+    const newScale = Math.min(5.0, Math.max(0.2, scale + (e.deltaY < 0 ? step : -step)));
     updateSettings({ avatarScale: parseFloat(newScale.toFixed(2)) });
   };
 
   return (
-    <div className="avatar-wrapper" onWheel={handleWheel}>
-      {/* Hidden video element — MediaPipe reads frames from this */}
-      <video
-        ref={videoRef}
-        id="face-tracking-video"
-        style={{ position: 'absolute', left: '-9999px', top: '-9999px', width: '640px', height: '480px', opacity: 0, pointerEvents: 'none' }}
-        autoPlay playsInline muted
-      />
-
-      {/* Repositioning wrapper (handles X/Y offsets & scale) */}
+    <div
+      ref={wrapperRef}
+      className="avatar-wrapper"
+      onWheel={handleWheel}
+      style={{ opacity }}
+    >
       <div
         className="avatar-position-wrapper"
         style={{
-          width: '100%', height: '100%',
-          display: 'flex', alignItems: 'center', justifyContent: 'center',
-          transform: `translate(${localOffset.x}px, ${localOffset.y}px) scale(${scale})`,
-          transition: isDragging.current ? 'none' : 'transform 0.1s ease',
+          width: '100%',
+          height: '100%',
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          transform: `translate(${safeOffsetX}px, ${safeOffsetY}px) scale(${scale * mirrorScaleX}, ${scale})`,
+          transition: isDragging.current ? 'none' : 'transform 0.06s linear',
           cursor: isDragging.current ? 'grabbing' : 'grab',
-          touchAction: 'none'
+          touchAction: 'none',
         }}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={handlePointerUp}
+        onPointerCancel={handlePointerUp}
+        onDoubleClick={handleDoubleClick}
       >
-        {/* Avatar PNG stack (handles bounce animation on speaking) */}
-        <div className={`avatar-image-container ${speaking ? 'speaking' : ''}`}>
-          {EXPRESSIONS.map((expr) => (
-            <img
-              key={expr}
-              id={`avatar-img-${expr}`}
-              src={settings.customImages?.[expr] || EXPRESSION_META[expr].imagePath}
-              alt={EXPRESSION_META[expr].label}
-              className="avatar-img"
+        <div className="avatar-image-container">
+          {!hasAnyImage && (
+            <div
               style={{
-                opacity: expr === displayExpression ? 1 : 0,
-                zIndex: expr === displayExpression ? 2 : 0,
-                transition: 'opacity 0.12s ease',
+                padding: '12px 16px',
+                borderRadius: 12,
+                background: 'rgba(15, 18, 28, 0.55)',
+                color: '#ffffff',
+                fontSize: 12,
+                textAlign: 'center',
+                pointerEvents: 'none',
+                border: '1px solid rgba(255, 255, 255, 0.16)',
               }}
-              draggable={false}
-            />
-          ))}
+            >
+              No image set — press <strong>S</strong> → <strong>Avatar</strong> to upload
+            </div>
+          )}
+
+          {/* Real-time ordered PNG layers: top of list = frontmost z-index */}
+          {orderedLayers.map((layer, index) => {
+            if (!layer.src || brokenLayerIds[layer.id]) return null;
+            const isShown = layer.role === 'default' || speaking;
+            const zIndex = orderedLayers.length - index;
+            return (
+              <img
+                key={layer.id}
+                id={`avatar-img-layer-${layer.id}`}
+                src={layer.src}
+                alt={layer.name}
+                className="avatar-img"
+                onError={() => {
+                  console.warn(`[VTuber] Layer "${layer.name}" failed to load.`);
+                  setBrokenLayerIds((prev) => ({ ...prev, [layer.id]: true }));
+                }}
+                style={{
+                  opacity: isShown ? 1 : 0,
+                  zIndex,
+                  transition: 'none',
+                }}
+                draggable={false}
+              />
+            );
+          })}
         </div>
       </div>
-
-      {/* Camera preview pip (bottom-left corner) */}
-      {settings.showCameraPreview && cameraActive && (
-        <div className="camera-preview">
-          <video
-            ref={previewRef}
-            id="camera-preview-video"
-            autoPlay playsInline muted
-          />
-          <div className="camera-preview-label">Live</div>
-        </div>
-      )}
     </div>
   );
 };
