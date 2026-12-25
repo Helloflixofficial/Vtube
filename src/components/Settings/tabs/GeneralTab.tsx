@@ -1,6 +1,6 @@
 // ============================================================
 // components/Settings/tabs/GeneralTab.tsx
-// Minimal General tab: Always on Top & Headless Mode
+// Clean Material/Neumorphic General tab: Always on Top & Headless Mode
 // ============================================================
 
 import { type FC } from 'react';
@@ -25,8 +25,9 @@ const GeneralTab: FC = () => {
         <div className="settings-section-title">Window</div>
 
         <div className="settings-row">
+          <div className="settings-row-icon">📌</div>
           <div className="settings-row-label">
-            <span className="settings-row-title">📌 Always on Top</span>
+            <span className="settings-row-title">Always on Top</span>
             <span className="settings-row-desc">Keep avatar above other windows</span>
           </div>
           <label className="toggle-switch" id="toggle-always-on-top">
@@ -36,8 +37,9 @@ const GeneralTab: FC = () => {
         </div>
 
         <div className="settings-row">
+          <div className="settings-row-icon">⬜</div>
           <div className="settings-row-label">
-            <span className="settings-row-title">⬜ Headless Mode</span>
+            <span className="settings-row-title">Headless Mode</span>
             <span className="settings-row-desc">Hide controls, show only avatar</span>
           </div>
           <label className="toggle-switch" id="toggle-headless">

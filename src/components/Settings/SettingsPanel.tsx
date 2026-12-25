@@ -6,15 +6,17 @@
 import { type FC } from 'react';
 import { useAppStore } from '../../store/useAppStore';
 import AvatarTab from './tabs/AvatarTab';
+import CharacterBuilderTab from './tabs/CharacterBuilderTab';
 import CameraTab from './tabs/CameraTab';
 import AppearanceTab from './tabs/AppearanceTab';
 import GeneralTab from './tabs/GeneralTab';
 
 const TABS = [
-  { id: 'avatar',     label: 'Avatar',     icon: '🎭' },
-  { id: 'camera',     label: 'Audio & Mic', icon: '🎙️' },
-  { id: 'appearance', label: 'Theme',      icon: '🎨' },
-  { id: 'general',    label: 'General',    icon: '⚙️' },
+  { id: 'avatar',     label: 'Simple',       icon: '🎭' },
+  { id: 'character',  label: 'Character',    icon: '🧩' },
+  { id: 'camera',     label: 'Audio & Mic',  icon: '🎙️' },
+  { id: 'appearance', label: 'Theme',        icon: '🎨' },
+  { id: 'general',    label: 'General',      icon: '⚙️' },
 ] as const;
 
 const SettingsPanel: FC = () => {
@@ -33,6 +35,7 @@ const SettingsPanel: FC = () => {
   const renderTab = () => {
     switch (settingsTab) {
       case 'avatar':     return <AvatarTab />;
+      case 'character':  return <CharacterBuilderTab />;
       case 'camera':     return <CameraTab />;
       case 'appearance': return <AppearanceTab />;
       case 'general':    return <GeneralTab />;

@@ -1,18 +1,18 @@
 // ============================================================
 // components/Settings/tabs/AppearanceTab.tsx
-// Minimal Theme tab: Mirror, Keep Inside Screen, Opacity,
-// Corner Radius, and Background Color Presets
+// Theme tab: Background Image, Display Toggles, Sliders & Color Presets
 // ============================================================
 
-import { type FC } from 'react';
+import { type FC, useRef } from 'react';
 import { useAppStore } from '../../../store/useAppStore';
+import { compressImageFile } from '../../../utils/compressImage';
 
 const BG_PRESETS = [
   { label: 'Transparent',  value: 'transparent', isTransparent: true },
   { label: 'Pure Black',   value: '#000000' },
-  { label: 'Dark',         value: '#07070e' },
-  { label: 'Deep Purple',  value: '#0d0515' },
-  { label: 'Navy',         value: '#050a18' },
+  { label: 'Charcoal',     value: '#14151a' },
+  { label: 'Deep Purple',  value: '#160d26' },
+  { label: 'Navy',         value: '#0b152a' },
   { label: 'Green Chroma', value: '#00ff00' },
   { label: 'Blue Chroma',  value: '#0000ff' },
 ];
@@ -20,15 +20,103 @@ const BG_PRESETS = [
 const AppearanceTab: FC = () => {
   const settings       = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
+  const fileInputRef   = useRef<HTMLInputElement>(null);
+
+  const handleBgUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    try {
+      const compressed = await compressImageFile(file, 1024, 0.85);
+      updateSettings({ backgroundImage: compressed });
+    } catch (err) {
+      console.error('Failed to load background image:', err);
+    }
+  };
+
+  const hasBgImage = Boolean(settings.backgroundImage);
+  const bgFit = settings.backgroundImageFit ?? 'cover';
 
   return (
     <div className="settings-content">
+      {/* Custom Background Image */}
+      <div className="settings-section">
+        <div className="settings-section-title">Background Image</div>
+
+        <div className="bg-image-card">
+          <div
+            className="bg-image-preview"
+            style={{
+              backgroundColor: settings.backgroundColor === 'transparent' ? undefined : settings.backgroundColor,
+              backgroundImage: hasBgImage
+                ? `url(${settings.backgroundImage})`
+                : 'repeating-conic-gradient(rgba(128,128,128,0.18) 0% 25%, transparent 0% 50%)',
+              backgroundSize: hasBgImage ? bgFit : '12px 12px',
+              backgroundPosition: 'center',
+              backgroundRepeat: hasBgImage ? 'no-repeat' : 'repeat',
+            }}
+          >
+            {!hasBgImage && <span className="bg-image-empty">🖼️ No image</span>}
+          </div>
+
+          <div className="bg-image-controls">
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleBgUpload}
+              style={{ display: 'none' }}
+            />
+            <div className="bg-image-btn-row">
+              <button
+                type="button"
+                className="btn-ui-primary"
+                onClick={() => fileInputRef.current?.click()}
+              >
+                {hasBgImage ? 'Change Image' : 'Upload Image'}
+              </button>
+              {hasBgImage && (
+                <button
+                  type="button"
+                  className="btn-ui-danger"
+                  onClick={() => updateSettings({ backgroundImage: '' })}
+                  title="Remove background image"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+
+            {hasBgImage && (
+              <div className="bg-fit-pills">
+                <button
+                  type="button"
+                  className={`fit-pill ${bgFit === 'cover' ? 'active' : ''}`}
+                  onClick={() => updateSettings({ backgroundImageFit: 'cover' })}
+                >
+                  Fill (Cover)
+                </button>
+                <button
+                  type="button"
+                  className={`fit-pill ${bgFit === 'contain' ? 'active' : ''}`}
+                  onClick={() => updateSettings({ backgroundImageFit: 'contain' })}
+                >
+                  Fit (Contain)
+                </button>
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Display Toggles & Sliders */}
       <div className="settings-section">
         <div className="settings-section-title">Display</div>
 
         <div className="settings-row">
+          <div className="settings-row-icon">🪞</div>
           <div className="settings-row-label">
-            <span className="settings-row-title">🪞 Mirror Mode</span>
+            <span className="settings-row-title">Mirror Mode</span>
             <span className="settings-row-desc">Flip your PNG avatar horizontally</span>
           </div>
           <label className="toggle-switch">
@@ -43,8 +131,9 @@ const AppearanceTab: FC = () => {
         </div>
 
         <div className="settings-row">
+          <div className="settings-row-icon">📌</div>
           <div className="settings-row-label">
-            <span className="settings-row-title">📌 Keep Inside Screen</span>
+            <span className="settings-row-title">Keep Inside Screen</span>
             <span className="settings-row-desc">Stops dragging avatar off-screen</span>
           </div>
           <label className="toggle-switch">
@@ -88,13 +177,14 @@ const AppearanceTab: FC = () => {
             value={settings.windowCornerRadius ?? 4}
             onChange={(e) => updateSettings({ windowCornerRadius: parseInt(e.target.value, 10) })}
           />
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, color: 'var(--text-subtle)' }}>
+          <div className="slider-ticks">
             <span>Square (0%)</span>
             <span>Round (50%)</span>
           </div>
         </div>
       </div>
 
+      {/* Presets Background Color */}
       <div className="settings-section">
         <div className="settings-section-title">Presets Background Color</div>
 
@@ -109,7 +199,7 @@ const AppearanceTab: FC = () => {
                 onClick={() => updateSettings({ backgroundColor: p.value })}
                 style={{
                   background: p.isTransparent
-                    ? 'repeating-conic-gradient(#333 0% 25%, #555 0% 50%) 0 0 / 8px 8px'
+                    ? 'repeating-conic-gradient(#555 0% 25%, #888 0% 50%) 0 0 / 8px 8px'
                     : p.value,
                 }}
               />
@@ -120,19 +210,11 @@ const AppearanceTab: FC = () => {
               title="Custom color"
               value={settings.backgroundColor === 'transparent' ? '#000000' : settings.backgroundColor}
               onChange={(e) => updateSettings({ backgroundColor: e.target.value })}
-              style={{
-                width: 30,
-                height: 30,
-                borderRadius: 7,
-                border: '2px solid var(--glass-border)',
-                background: 'none',
-                cursor: 'pointer',
-                padding: 2,
-              }}
+              className="bg-color-picker"
             />
           </div>
-          <span style={{ fontSize: 10, color: 'var(--text-muted)' }}>
-            Current: <code style={{ fontSize: 9 }}>{settings.backgroundColor}</code>
+          <span className="bg-current-code">
+            Current: <code>{settings.backgroundColor}</code>
           </span>
         </div>
       </div>

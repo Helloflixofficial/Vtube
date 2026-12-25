@@ -19,7 +19,7 @@ interface AppState {
   cameraActive:    boolean;
   faceDetected:    boolean;
   settingsOpen:    boolean;
-  settingsTab:     'avatar' | 'camera' | 'appearance' | 'general';
+  settingsTab:     'avatar' | 'character' | 'camera' | 'appearance' | 'general';
   isAlwaysOnTop:   boolean;
   isHeadless:      boolean;
   settings:        AppSettings;
@@ -69,12 +69,14 @@ export function deriveExpression(m: FaceMetrics, s: AppSettings): Expression {
   return 'normal';
 }
 
-// Bump version to v8 to force fresh defaults over any stale v7 settings
-const SETTINGS_KEY = 'png-vtuber-settings-v8';
+// Bump version to v10 to load updated Speaking.webp + Mouth.webp sync defaults
+const SETTINGS_KEY = 'png-vtuber-settings-v10';
 
 function loadSettings(): AppSettings {
   try {
     // Clean up old keys
+    localStorage.removeItem('png-vtuber-settings-v9');
+    localStorage.removeItem('png-vtuber-settings-v8');
     localStorage.removeItem('png-vtuber-settings-v7');
     localStorage.removeItem('png-vtuber-settings-v6');
     localStorage.removeItem('png-vtuber-settings-v5');

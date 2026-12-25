@@ -1,41 +1,112 @@
 // ============================================================
 // components/Settings/tabs/CameraTab.tsx
-// Minimal Audio & Mic tab: Live Mic Level, Sensitivity, Anti-Flicker Hold
+// Clean Audio & Mic tab: Device Picker, Live Level, Threshold, Hold Time
 // ============================================================
 
-import { type FC } from 'react';
+import { type FC, useState, useEffect, useCallback } from 'react';
 import { useAppStore } from '../../../store/useAppStore';
 
 const CameraTab: FC = () => {
   const settings       = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const micLevel       = useAppStore((s) => s.micLevel);
+  const speaking       = useAppStore((s) => s.speaking);
+  const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
+
+  const loadDevices = useCallback(async () => {
+    try {
+      const list = await navigator.mediaDevices.enumerateDevices();
+      setDevices(list.filter((d) => d.kind === 'audioinput'));
+    } catch (err) {
+      console.warn('[VTuber] Failed to enumerate audio devices:', err);
+    }
+  }, []);
+
+  useEffect(() => {
+    loadDevices();
+    navigator.mediaDevices?.addEventListener?.('devicechange', loadDevices);
+    return () => {
+      navigator.mediaDevices?.removeEventListener?.('devicechange', loadDevices);
+    };
+  }, [loadDevices]);
 
   return (
     <div className="settings-content">
       <div className="settings-section">
         <div className="settings-section-title">Audio &amp; Mic</div>
 
-        {/* Live Mic Level progress bar */}
+        <div className="settings-row">
+          <div className="settings-row-icon">🎙️</div>
+          <div className="settings-row-label">
+            <span className="settings-row-title">Microphone Active</span>
+            <span className="settings-row-desc">Global shortcut: <strong>Ctrl + M</strong> anytime</span>
+          </div>
+          <label className="toggle-switch">
+            <input
+              id="chk-mic-enabled"
+              type="checkbox"
+              checked={settings.micEnabled}
+              onChange={(e) => updateSettings({ micEnabled: e.target.checked })}
+            />
+            <span className="toggle-slider" />
+          </label>
+        </div>
+
+        {/* Input Microphone Selector */}
+        <div className="slider-row">
+          <div className="slider-header">
+            <span className="slider-label">🎧 Input Microphone</span>
+            <button
+              type="button"
+              onClick={loadDevices}
+              style={{
+                background: 'transparent',
+                color: 'var(--accent-light)',
+                fontSize: 10,
+                fontWeight: 700,
+                padding: '2px 6px',
+                borderRadius: 6,
+              }}
+              title="Refresh microphone list"
+            >
+              ↻ Refresh
+            </button>
+          </div>
+          <select
+            id="sel-mic-device"
+            value={settings.micDeviceId ?? ''}
+            onChange={(e) => updateSettings({ micDeviceId: e.target.value })}
+            style={{ width: '100%' }}
+          >
+            <option value="">System Default Microphone</option>
+            {devices.map((d, i) => (
+              <option key={d.deviceId || i} value={d.deviceId}>
+                {d.label || `Microphone ${i + 1}`}
+              </option>
+            ))}
+          </select>
+        </div>
+
+        {/* Live Mic Level bar (1:1 match with threshold line & mouth state) */}
         <div className="slider-row">
           <div className="slider-header">
             <span className="slider-label">🔊 Live Mic Level</span>
             <span
               className="slider-value"
-              style={{ color: micLevel > settings.micSensitivity ? 'var(--success)' : 'var(--text-subtle)' }}
+              style={{ color: speaking ? 'var(--success)' : 'var(--text-subtle)' }}
             >
-              {micLevel}%
+              {micLevel}% {speaking ? '• Talking' : ''}
             </span>
           </div>
-          <div className="metric-bar-bg" style={{ position: 'relative', height: 8, borderRadius: 4 }}>
+          <div className="metric-bar-bg" style={{ position: 'relative', height: 10, borderRadius: 999 }}>
             <div
               className="metric-bar"
               style={{
                 height: '100%',
-                borderRadius: 4,
+                borderRadius: 999,
                 width: `${Math.min(100, micLevel)}%`,
-                background: micLevel > settings.micSensitivity ? 'var(--success)' : 'var(--accent)',
-                transition: 'width 0.05s ease',
+                background: speaking ? 'var(--success)' : 'var(--accent)',
+                transition: 'width 0.04s linear',
               }}
             />
             <div
@@ -43,9 +114,9 @@ const CameraTab: FC = () => {
                 position: 'absolute',
                 top: 0,
                 bottom: 0,
-                left: `${settings.micSensitivity}%`,
+                left: `${Math.min(100, Math.max(0, settings.micSensitivity))}%`,
                 width: 2,
-                background: 'rgba(255,255,255,0.75)',
+                background: 'rgba(255,255,255,0.9)',
                 zIndex: 2,
               }}
               title={`Threshold: ${settings.micSensitivity}%`}
@@ -56,21 +127,21 @@ const CameraTab: FC = () => {
         {/* Mic Sensitivity Threshold */}
         <div className="slider-row">
           <div className="slider-header">
-            <span className="slider-label">🎙️ Mic Sensitivity Threshold</span>
+            <span className="slider-label">🎚️ Mic Sensitivity Threshold</span>
             <span className="slider-value">{settings.micSensitivity}%</span>
           </div>
           <input
             id="slider-mic-sensitivity"
             type="range"
-            min={2}
-            max={60}
+            min={1}
+            max={80}
             step={1}
             value={settings.micSensitivity}
             onChange={(e) => updateSettings({ micSensitivity: parseInt(e.target.value, 10) })}
           />
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, color: 'var(--text-subtle)' }}>
-            <span>Very Sensitive (2%)</span>
-            <span>Loud Voice Only (60%)</span>
+          <div className="slider-ticks">
+            <span>Sensitive (1%)</span>
+            <span>Loud Only (80%)</span>
           </div>
         </div>
 
@@ -78,20 +149,20 @@ const CameraTab: FC = () => {
         <div className="slider-row">
           <div className="slider-header">
             <span className="slider-label">⏱️ Anti-Flicker Hold Time</span>
-            <span className="slider-value">{settings.speakingHoldMs ?? 400} ms</span>
+            <span className="slider-value">{settings.speakingHoldMs ?? 240} ms</span>
           </div>
           <input
             id="slider-speaking-hold"
             type="range"
-            min={150}
+            min={100}
             max={1000}
-            step={50}
-            value={settings.speakingHoldMs ?? 400}
+            step={20}
+            value={settings.speakingHoldMs ?? 240}
             onChange={(e) => updateSettings({ speakingHoldMs: parseInt(e.target.value, 10) })}
           />
-          <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: 9, color: 'var(--text-subtle)' }}>
-            <span>Fast (150 ms)</span>
-            <span>Steady / No Flicker (1000 ms)</span>
+          <div className="slider-ticks">
+            <span>Fast (100 ms)</span>
+            <span>Steady (1000 ms)</span>
           </div>
         </div>
       </div>

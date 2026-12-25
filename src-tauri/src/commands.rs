@@ -147,3 +147,86 @@ pub fn load_profile(name: String) -> Result<Settings, String> {
 pub fn list_profiles() -> Result<Vec<String>, String> {
     profiles::list_profiles()
 }
+
+// ─── Optimized Image Storage (RAM-Efficient) ────────────
+
+#[tauri::command]
+pub async fn save_image(
+    app: AppHandle,
+    file_name: String,
+    image_data: String
+) -> Result<String, String> {
+    use std::fs;
+    use base64::{Engine as _, engine::general_purpose};
+    
+    // Get app data directory using Tauri 2 API
+    let app_dir = app.path()
+        .app_data_dir()
+        .map_err(|e| e.to_string())?;
+    
+    let images_dir = app_dir.join("images");
+    
+    // Create images folder if it doesn't exist
+    fs::create_dir_all(&images_dir).map_err(|e| e.to_string())?;
+    
+    let file_path = images_dir.join(&file_name);
+    
+    // Decode base64 and save
+    let decoded = general_purpose::STANDARD
+        .decode(&image_data)
+        .map_err(|e| e.to_string())?;
+    fs::write(&file_path, decoded).map_err(|e| e.to_string())?;
+    
+    Ok(file_path.to_string_lossy().into_owned())
+}
+
+#[tauri::command]
+pub fn load_default_images() -> Result<Vec<(String, String)>, String> {
+    use std::fs;
+    use std::path::PathBuf;
+    use base64::{Engine as _, engine::general_purpose};
+    
+    let base_path = PathBuf::from("C:\\Users\\zero\\Desktop\\vtube\\images");
+    
+    let files = vec![
+        "body.png",
+        "scul.webp",
+        "clsoeyes.webp",
+        "opn eyes.webp",
+        "Mouth.webp",
+        "Speaking.webp",
+        "Ears.png",
+        "hair.png",
+        "hari part.png",
+    ];
+
+    let mut results = Vec::new();
+
+    for file in files {
+        if file == "dont add this.png" {
+            continue;
+        }
+
+        let file_path = base_path.join(file);
+        
+        if let Ok(data) = fs::read(&file_path) {
+            let base64_data = general_purpose::STANDARD.encode(&data);
+            
+            // Determine MIME type
+            let mime = if file.ends_with(".png") {
+                "image/png"
+            } else if file.ends_with(".webp") {
+                "image/webp"
+            } else if file.ends_with(".jpg") || file.ends_with(".jpeg") {
+                "image/jpeg"
+            } else {
+                "image/png"
+            };
+            
+            let data_url = format!("data:{};base64,{}", mime, base64_data);
+            results.push((file.to_string(), data_url));
+        }
+    }
+
+    Ok(results)
+}

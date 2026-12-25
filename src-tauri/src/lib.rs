@@ -45,6 +45,9 @@ pub fn run() {
             commands::save_profile,
             commands::load_profile,
             commands::list_profiles,
+            // Optimized image storage
+            commands::save_image,
+            commands::load_default_images,
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -271,6 +274,55 @@ pub fn run() {
                     }
                 })
                 .build(app)?;
+
+            // ── Global system-wide hotkey: Ctrl+M (Mute / Unmute Mic) ──
+            #[cfg(target_os = "windows")]
+            {
+                let app_handle = app.handle().clone();
+                std::thread::spawn(move || {
+                    use std::mem::zeroed;
+                    #[repr(C)]
+                    struct POINT {
+                        x: i32,
+                        y: i32,
+                    }
+                    #[repr(C)]
+                    struct MSG {
+                        hwnd: isize,
+                        message: u32,
+                        w_param: usize,
+                        l_param: isize,
+                        time: u32,
+                        pt: POINT,
+                    }
+                    extern "system" {
+                        fn RegisterHotKey(h_wnd: isize, id: i32, fs_modifiers: u32, vk: u32) -> i32;
+                        fn UnregisterHotKey(h_wnd: isize, id: i32) -> i32;
+                        fn GetMessageW(lp_msg: *mut MSG, h_wnd: isize, w_msg_filter_min: u32, w_msg_filter_max: u32) -> i32;
+                    }
+                    const MOD_CONTROL: u32 = 0x0002;
+                    const MOD_NOREPEAT: u32 = 0x4000;
+                    const VK_M: u32 = 0x4D;
+                    const WM_HOTKEY: u32 = 0x0312;
+                    const HOTKEY_ID: i32 = 1001;
+
+                    unsafe {
+                        if RegisterHotKey(0, HOTKEY_ID, MOD_CONTROL | MOD_NOREPEAT, VK_M) != 0 {
+                            let mut msg: MSG = zeroed();
+                            while GetMessageW(&mut msg, 0, 0, 0) > 0 {
+                                if msg.message == WM_HOTKEY && msg.w_param == HOTKEY_ID as usize {
+                                    if let Some(win) = app_handle.get_webview_window("main") {
+                                        let _ = win.emit("tray-toggle-mic-mute", ());
+                                    }
+                                }
+                            }
+                            let _ = UnregisterHotKey(0, HOTKEY_ID);
+                        } else {
+                            log::warn!("Failed to register global hotkey Ctrl+M (may already be in use)");
+                        }
+                    }
+                });
+            }
 
             Ok(())
         })

@@ -1,0 +1,235 @@
+═══════════════════════════════════════════════════════════════════════
+  🎭 PNG VTUBER - ADVANCED CHARACTER BUILDER QUICK REFERENCE
+═══════════════════════════════════════════════════════════════════════
+
+📍 ACCESSING THE CHARACTER BUILDER
+───────────────────────────────────────────────────────────────────────
+  1. Press 'S' key to open Settings
+  2. Click '🧩 Character' tab
+  3. Toggle 'Character Builder Mode' ON
+  4. Start building your character!
+
+═══════════════════════════════════════════════════════════════════════
+  📐 LAYER STRUCTURE (Back to Front)
+═══════════════════════════════════════════════════════════════════════
+
+  Z-INDEX │ LAYER TYPE        │ PURPOSE
+  ────────┼───────────────────┼──────────────────────────────────────
+     0    │ 🖼️  Background     │ Optional background image
+    10    │ 🫁 Body           │ Main torso (breathing animation)
+    20    │ 🦴 Neck           │ Connects body to head
+    30    │ 🗿 Head           │ Head base (bob when talking)
+    31    │ 👂 Ears           │ Optional ears
+    32    │ 💇 Hair (Back)    │ Hair behind head for depth
+    40    │ 👁️  Eyes Base      │ Eye whites/base shape
+    41    │ ⚫ Eye Pupils     │ Trackable pupils (follow mouse!)
+    42    │ 〰️  Eyebrows       │ Facial expressions
+    43    │ 👃 Nose           │ Nose
+    44    │ 😐 Mouth (Closed) │ Default mouth (hide when talking)
+    45    │ 😮 Mouth (Open)   │ Talking mouth (show when talking)
+    46    │ 💗 Blush          │ Optional blush (60% opacity)
+    50    │ 💇 Hair (Front)   │ Hair in front for depth
+    60    │ 👓 Accessories    │ Glasses, hats, etc.
+    70    │ ✨ Effects        │ Special effects layer
+    80    │ 📄 Overlay        │ Top overlay
+
+═══════════════════════════════════════════════════════════════════════
+  🎬 ANIMATION FEATURES
+═══════════════════════════════════════════════════════════════════════
+
+  ANIMATION TYPE        │ USE FOR              │ SETTINGS
+  ──────────────────────┼──────────────────────┼─────────────────────
+  Show When Talking     │ Open mouth           │ ✓ Checkbox
+  Hide When Talking     │ Closed mouth         │ ✓ Checkbox
+  Bob When Talking      │ Head movement        │ ✓ + Amount (1-20px)
+  Breathe When Idle     │ Body/Head            │ ✓ 4s cycle
+  Track Mouse (Eyes)    │ Eye pupils           │ ✓ Follow cursor
+  Animate on Happy      │ Expression layers    │ ✓ Future emotions
+
+═══════════════════════════════════════════════════════════════════════
+  🛠️  LAYER PROPERTIES
+═══════════════════════════════════════════════════════════════════════
+
+  PROPERTY       │ RANGE              │ USE
+  ───────────────┼────────────────────┼──────────────────────────────
+  Opacity        │ 0-100%             │ Transparency (blush: 60%)
+  Scale          │ 0.1x - 3.0x        │ Size (1.0x = original)
+  Rotation       │ -180° to +180°     │ Angle (0° = no rotation)
+  X Position     │ -500px to +500px   │ Left/Right offset
+  Y Position     │ -500px to +500px   │ Up/Down offset
+  Flip X/Y       │ On/Off             │ Mirror layer
+  Blend Mode     │ Normal/Multiply... │ How layer blends
+
+═══════════════════════════════════════════════════════════════════════
+  🎨 RECOMMENDED SETUP (10 LAYERS)
+═══════════════════════════════════════════════════════════════════════
+
+  STEP  │ LAYER           │ CONFIGURATION
+  ──────┼─────────────────┼─────────────────────────────────────────
+   1    │ Body            │ ✓ Breathe When Idle
+   2    │ Neck            │ Position on body
+   3    │ Head            │ ✓ Bob When Talking (3-5px)
+   4    │ Hair (Back)     │ Behind head
+   5    │ Eyes Base       │ Position on face
+   6    │ Eye Pupils      │ ✓ Track Mouse
+   7    │ Eyebrows        │ Above eyes
+   8    │ Mouth (Closed)  │ ✓ Hide When Talking
+   9    │ Mouth (Open)    │ ✓ Show When Talking
+  10    │ Hair (Front)    │ In front
+
+═══════════════════════════════════════════════════════════════════════
+  ⚡ QUICK TIPS
+═══════════════════════════════════════════════════════════════════════
+
+  ✓ Use TRANSPARENT PNG images for each layer
+  ✓ Keep all images at the SAME RESOLUTION (1000-2000px wide)
+  ✓ Position closed/open mouths at EXACT SAME coordinates
+  ✓ Bob amount 3-5px = subtle, 10-15px = exaggerated
+  ✓ Eye pupils should be SEPARATE from eye whites
+  ✓ Test with MICROPHONE to check talking animation
+  ✓ Use MOUSE WHEEL to zoom avatar while editing
+  ✓ DOUBLE-CLICK avatar to recenter position
+
+═══════════════════════════════════════════════════════════════════════
+  🎯 LAYER EDITOR CONTROLS
+═══════════════════════════════════════════════════════════════════════
+
+  BUTTON  │ ACTION
+  ────────┼─────────────────────────────────────────────────────────
+  ⬆️       │ Move layer forward (closer to front)
+  ⬇️       │ Move layer backward (closer to back)
+  📋      │ Duplicate layer with all settings
+  🗑️       │ Delete layer permanently
+  👁️       │ Show layer
+  🚫      │ Hide layer (without deleting)
+  + Add   │ Create new custom layer
+
+═══════════════════════════════════════════════════════════════════════
+  🚀 WORKFLOW: BUILD A CHARACTER IN 10 MINUTES
+═══════════════════════════════────────────────────────────────────────
+
+  MINUTE │ TASK
+  ───────┼─────────────────────────────────────────────────────────
+   0-1   │ Prepare PNG files (export from art software)
+   1-2   │ Enable Character Builder mode
+   2-3   │ Upload body, neck, head layers
+   3-4   │ Upload hair (back), eyes base, pupils
+   4-5   │ Upload eyebrows, nose, mouth layers
+   5-6   │ Upload hair (front), accessories
+   6-7   │ Position all layers with X/Y sliders
+   7-8   │ Configure talking animation (mouths, head bob)
+   8-9   │ Enable eye tracking, breathing
+   9-10  │ Test with microphone, fine-tune
+  DONE!  │ Your realistic 2D character is live! 🎉
+
+═══════════════════════════════════════════════════════════════════════
+  🎓 TALKING ANIMATION SETUP
+═══════════════════════════════════════════════════════════════════════
+
+  LAYER: Mouth (Closed)
+  ┌─────────────────────────────────────────────────────────────────┐
+  │ 1. Upload closed mouth PNG                                      │
+  │ 2. Position on face                                             │
+  │ 3. ✓ Enable "Hide When Talking"                                │
+  └─────────────────────────────────────────────────────────────────┘
+
+  LAYER: Mouth (Open)
+  ┌─────────────────────────────────────────────────────────────────┐
+  │ 1. Upload open mouth PNG                                        │
+  │ 2. Position at EXACT SAME spot as closed mouth                 │
+  │ 3. ✓ Enable "Show Only When Talking"                           │
+  └─────────────────────────────────────────────────────────────────┘
+
+  LAYER: Head
+  ┌─────────────────────────────────────────────────────────────────┐
+  │ 1. ✓ Enable "Bob When Talking"                                 │
+  │ 2. Set "Bob Amount" to 3-5px for subtle movement               │
+  └─────────────────────────────────────────────────────────────────┘
+
+  RESULT: Mouth automatically opens/closes + head bobs while talking!
+
+═══════════════════════════════════════════════════════════════════════
+  👁️  EYE TRACKING SETUP
+═══════════════════════════════════════════════════════════════════════
+
+  LAYER: Eyes Base
+  ┌─────────────────────────────────────────────────────────────────┐
+  │ 1. Upload eye whites + highlights (not pupils!)                 │
+  │ 2. Position on face                                             │
+  │ 3. Leave "Track Mouse" OFF                                      │
+  └─────────────────────────────────────────────────────────────────┘
+
+  LAYER: Eye Pupils
+  ┌─────────────────────────────────────────────────────────────────┐
+  │ 1. Upload JUST the pupils (circles/ovals)                       │
+  │ 2. Center in eye whites                                         │
+  │ 3. ✓ Enable "Track Mouse (Eyes)"                               │
+  │ 4. Fine-tune X/Y position for perfect alignment                │
+  └─────────────────────────────────────────────────────────────────┘
+
+  RESULT: Pupils follow mouse cursor with natural movement range!
+
+═══════════════════════════════════════════════════════════════════════
+  🔧 TROUBLESHOOTING
+═══════════════════════════════════════════════════════════════════════
+
+  PROBLEM: Layers not showing
+  → Check 👁️ icon (layer enabled?)
+  → Check opacity slider (not 0%?)
+  → Check X/Y position (not off-screen?)
+
+  PROBLEM: Mouth not syncing with speech
+  → Closed mouth: "Hide When Talking" ON?
+  → Open mouth: "Show Only When Talking" ON?
+  → Both mouths at same position?
+  → Microphone enabled in Audio tab?
+
+  PROBLEM: Eyes not following mouse
+  → "Track Mouse (Eyes)" enabled?
+  → Pupils layer separate from eyes base?
+  → Character Builder mode enabled?
+
+  PROBLEM: Too much movement
+  → Reduce "Bob Amount" to 3-5px
+  → Check only head has bobbing (not body)
+
+═══════════════════════════════════════════════════════════════════════
+  📚 DOCUMENTATION FILES
+═══════════════════════════════════════════════════════════════════════
+
+  CHARACTER_BUILDER_GUIDE.md  → Complete 400+ line user guide
+  FEATURE_SUMMARY.md          → Technical feature overview
+  QUICK_REFERENCE.txt         → This file (quick lookup)
+
+═══════════════════════════════════════════════════════════════════════
+  ⌨️  KEYBOARD SHORTCUTS
+═══════════════════════════════════════════════════════════════════════
+
+  S       │ Toggle Settings panel
+  C       │ Toggle Camera tracking
+  H       │ Toggle Headless mode
+  ESC     │ Close Settings panel
+  
+  While in avatar area:
+  SCROLL  │ Zoom in/out
+  DRAG    │ Move avatar position
+  DOUBLE  │ Reset to center
+
+═══════════════════════════════════════════════════════════════════════
+  🎉 YOU'RE ALL SET!
+═══════════════════════════════════════════════════════════════════════
+
+  Your PNG VTuber app now has:
+  ✓ Professional character builder
+  ✓ Unlimited layers
+  ✓ Realistic animations
+  ✓ Eye tracking
+  ✓ Talking mouth sync
+  ✓ Breathing animation
+  ✓ Easy-to-use editor
+
+  Press 'S' → '🧩 Character' → Toggle ON → Start building! 🎨✨
+
+═══════════════════════════════════════════════════════════════════════
+  PNG VTuber v0.1.0 - Advanced Multi-Layer Character System
+═══════════════════════════════════════════════════════════════════════
