@@ -2,8 +2,8 @@
 import { type FC, useState, useEffect, useCallback, useRef } from 'react';
 import { useAppStore } from '../../../store/useAppStore';
 import { invoke } from '@tauri-apps/api/core';
-import { type CharacterLayer } from '../../../types';
-import { compressImageFile, buildDefaultCharacterLayers } from '../../../utils/compressImage';
+import { type CharacterLayer, DEFAULT_CHARACTER_LAYERS } from '../../../types';
+import { compressImageFile } from '../../../utils/compressImage';
 
 interface Slot {
   id: string;
@@ -26,14 +26,23 @@ const AvatarTab: FC = () => {
   const [slots, setSlots] = useState<Slot[]>(() =>
     characterLayers && characterLayers.length > 0 ? layersToSlots(characterLayers) : []
   );
-  const [loading, setLoading] = useState(false);
+  const [loading] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
   const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [brokenIds, setBrokenIds] = useState<Record<string, boolean>>({});
+  const statusTimerRef = useRef<number | undefined>(undefined);
   const hasInitializedRef = useRef(false);
 
   const flashStatus = useCallback((msg: string) => {
     setStatusMsg(msg);
-    window.setTimeout(() => setStatusMsg((prev) => (prev === msg ? null : prev)), 2500);
+    if (statusTimerRef.current !== undefined) window.clearTimeout(statusTimerRef.current);
+    statusTimerRef.current = window.setTimeout(() => setStatusMsg(null), 2500);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (statusTimerRef.current !== undefined) window.clearTimeout(statusTimerRef.current);
+    };
   }, []);
 
   // Load defaults only once when no layers with images exist
@@ -47,40 +56,8 @@ const AvatarTab: FC = () => {
       return;
     }
 
-    const loadDefaults = async () => {
-      setLoading(true);
-      try {
-        const images = await invoke<[string, string][]>('load_default_images');
-        if (images && images.length > 0) {
-          const defaultLayers = await buildDefaultCharacterLayers(images);
-          setSlots(layersToSlots(defaultLayers));
-          updateSettings({ characterLayers: defaultLayers });
-        } else {
-          setSlots(
-            Array.from({ length: 6 }, (_, i) => ({
-              id: `slot-${i}`,
-              name: `Image ${i + 1}`,
-              src: '',
-              enabled: true,
-            }))
-          );
-        }
-      } catch (err) {
-        console.error('Failed to load defaults:', err);
-        setSlots(
-          Array.from({ length: 6 }, (_, i) => ({
-            id: `slot-${i}`,
-            name: `Image ${i + 1}`,
-            src: '',
-            enabled: true,
-          }))
-        );
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    loadDefaults();
+    setSlots(layersToSlots(DEFAULT_CHARACTER_LAYERS));
+    updateSettings({ characterLayers: DEFAULT_CHARACTER_LAYERS });
   }, [updateSettings]);
 
   // Keep slots synced if Character Builder edits/adds/reorders layers
@@ -117,6 +94,12 @@ const AvatarTab: FC = () => {
 
       const targetSlot = slots.find((s) => s.id === id);
       setSlots((prev) => prev.map((s) => (s.id === id ? { ...s, src: compressed } : s)));
+      setBrokenIds((prev) => {
+        if (!prev[id]) return prev;
+        const next = { ...prev };
+        delete next[id];
+        return next;
+      });
 
       syncLayerUpdate((layers) => {
         const exists = layers.some((l) => l.id === id);
@@ -145,8 +128,9 @@ const AvatarTab: FC = () => {
       });
       flashStatus('Image updated & saved');
     } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Failed to load image';
       console.error('Failed to process image:', err);
-      flashStatus('Failed to load image');
+      flashStatus(`⚠️ ${msg}`);
     }
   };
 
@@ -187,23 +171,14 @@ const AvatarTab: FC = () => {
     ]);
   };
 
-  const resetToDefaults = async () => {
-    setLoading(true);
-    try {
-      const images = await invoke<[string, string][]>('load_default_images');
-      if (images && images.length > 0) {
-        const defaultLayers = await buildDefaultCharacterLayers(images);
-        setSlots(layersToSlots(defaultLayers));
-        updateSettings({ characterLayers: defaultLayers });
-        flashStatus(`Reloaded ${defaultLayers.length} default images`);
-      } else {
-        flashStatus('No default images found');
-      }
-    } catch {
-      flashStatus('Could not load default images');
-    } finally {
-      setLoading(false);
-    }
+  const resetToDefaults = () => {
+    setSlots(layersToSlots(DEFAULT_CHARACTER_LAYERS));
+    updateSettings({
+      characterLayers: DEFAULT_CHARACTER_LAYERS,
+      backgroundImage: '/default-avatar/BG.webp',
+      backgroundImageFit: 'cover',
+    });
+    flashStatus(`Reloaded ${DEFAULT_CHARACTER_LAYERS.length} default images + background`);
   };
 
   if (loading) {
@@ -247,13 +222,18 @@ const AvatarTab: FC = () => {
         {slots.map((slot) => (
           <div key={slot.id} className="img-card">
             <div className="img-preview">
-              {slot.src ? (
+              {slot.src && !brokenIds[slot.id] ? (
                 <img
                   src={slot.src}
                   alt={slot.name}
                   style={{ opacity: slot.enabled ? 1 : 0.3 }}
-                  onError={() => console.warn('[AvatarTab] Failed to render image:', slot.name, slot.src.slice(0, 64))}
+                  onError={() => {
+                    console.warn('[AvatarTab] Missing or corrupt image:', slot.name);
+                    setBrokenIds((prev) => ({ ...prev, [slot.id]: true }));
+                  }}
                 />
+              ) : brokenIds[slot.id] ? (
+                <div className="img-placeholder" title="Image missing or corrupt — upload a replacement">⚠️</div>
               ) : (
                 <div className="img-placeholder">+</div>
               )}

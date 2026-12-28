@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+  <title>PNG VTuber · Voice Lounge</title>
+  <style>
+    :root { --bg:#08090c; --card:#14151c; --border:rgba(255,255,255,.1); --text:#f2f4f8; --muted:#98a0b3; --accent:#5865f2; --ok:#22c55e; }
+    * { box-sizing:border-box; margin:0; padding:0; }
+    body { font-family:Inter,"Segoe UI",system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100vh; display:flex; align-items:center; justify-content:center; padding:18px; }
+    .shell { width:100%; max-width:740px; display:flex; flex-direction:column; gap:16px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:18px; padding:20px; }
+    .head { display:flex; align-items:center; justify-content:space-between; gap:10px; margin-bottom:14px; }
+    .live { font-size:11px; font-weight:700; padding:4px 9px; border-radius:999px; background:rgba(34,197,94,.16); color:#4ade80; border:1px solid rgba(34,197,94,.4); }
+    .off { font-size:11px; font-weight:700; padding:4px 9px; border-radius:999px; background:rgba(255,255,255,.06); color:var(--muted); border:1px solid var(--border); }
+    .tiles { display:grid; grid-template-columns:repeat(auto-fill,minmax(140px,1fr)); gap:10px; }
+    .tile { position:relative; aspect-ratio:16/10; border-radius:14px; display:flex; align-items:center; justify-content:center; border:2px solid transparent; overflow:hidden; }
+    .av { width:58px; height:58px; border-radius:50%; background:rgba(0,0,0,.3); display:flex; align-items:center; justify-content:center; font-size:22px; font-weight:800; overflow:hidden; }
+    .av img { width:100%; height:100%; object-fit:cover; }
+    .nm { position:absolute; right:8px; bottom:8px; padding:2px 7px; border-radius:7px; background:rgba(0,0,0,.55); font-size:11px; font-weight:600; max-width:calc(100% - 16px); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+    .btn { display:inline-flex; align-items:center; justify-content:center; width:100%; margin-top:14px; padding:12px 16px; border-radius:12px; background:var(--accent); color:#fff; text-decoration:none; font-weight:700; font-size:14px; }
+    .btn.disabled { opacity:.45; pointer-events:none; }
+    p.sub { font-size:12.5px; color:var(--muted); line-height:1.45; }
+  </style>
+</head>
+<body>
+  <div class="shell">
+    <div class="card">
+      <div class="head">
+        <h2>🔊 PNG VTuber Voice Lounge</h2>
+        <span id="status-badge" class="off">Checking…</span>
+      </div>
+      <p class="sub" id="room-desc">Looking for an active voice room from the database…</p>
+      <a id="join-link" class="btn disabled" href="#">No active room right now</a>
+    </div>
+
+    <div class="card">
+      <div class="head">
+        <h3>Saved Member Profiles</h3>
+        <span class="off" id="count-badge">0</span>
+      </div>
+      <div class="tiles" id="profiles-grid"></div>
+    </div>
+  </div>
+
+  <script>
+    const $ = (id) => document.getElementById(id);
+    async function refresh() {
+      try {
+        const [rRes, pRes] = await Promise.all([
+          fetch('/api/rooms/active').then((r) => r.json()),
+          fetch('/api/profiles').then((r) => r.json()),
+        ]);
+        const room = rRes.room;
+        const badge = $('status-badge'), link = $('join-link'), desc = $('room-desc');
+        if (room && room.tunnelUrl) {
+          badge.className = 'live';
+          badge.textContent = `LIVE · ${room.peerCount}/6`;
+          desc.textContent = `Host: ${room.hostName}. Click below to join with your password (password is never in the URL).`;
+          link.href = room.tunnelUrl;
+          link.className = 'btn';
+          link.textContent = 'Join Voice Channel';
+        } else {
+          badge.className = 'off';
+          badge.textContent = 'OFFLINE';
+          desc.textContent = 'Waiting for the host to start a room in the PNG VTuber app.';
+          link.href = '#';
+          link.className = 'btn disabled';
+          link.textContent = 'No active room right now';
+        }
+
+        const list = pRes.profiles || [];
+        $('count-badge').textContent = String(list.length);
+        const grid = $('profiles-grid');
+        grid.textContent = '';
+        for (const p of list) {
+          const tile = document.createElement('div');
+          tile.className = 'tile';
+          tile.style.background = /^#[0-9a-fA-F]{6}$/.test(p.tileColor) ? p.tileColor : '#232833';
+          const av = document.createElement('div');
+          av.className = 'av';
+          if (p.avatar && /^data:image\/(png|jpeg|webp);base64,/.test(p.avatar)) {
+            const img = document.createElement('img');
+            img.src = p.avatar;
+            img.alt = '';
+            av.appendChild(img);
+          } else {
+            av.textContent = (p.name || '?').slice(0, 1).toUpperCase();
+          }
+          const nm = document.createElement('div');
+          nm.className = 'nm';
+          nm.textContent = p.name;
+          tile.append(av, nm);
+          grid.appendChild(tile);
+        }
+      } catch (_) {}
+    }
+    refresh();
+    setInterval(refresh, 5000);
+  </script>
+</body>
+</html>

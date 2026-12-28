@@ -5,10 +5,11 @@
 use std::sync::Arc;
 use tauri::{AppHandle, Manager, State};
 
-use crate::overlay_server::{OverlayServer, OverlayServerStatus, OverlayState};
 use crate::platform::{self, PlatformCapabilities};
 use crate::profiles;
 use crate::state::{AppState, Settings};
+use crate::tunnel::{TunnelManager, TunnelStatus};
+use crate::voice_chat::{IceConfig, VoiceChatManager, VoiceRoomStatus};
 
 // ─── Settings ────────────────────────────────────────────
 
@@ -101,35 +102,6 @@ pub fn get_platform_capabilities() -> PlatformCapabilities {
     platform::capabilities()
 }
 
-// ─── Local Browser-Source Overlay Server ────────────────
-
-#[tauri::command]
-pub async fn start_overlay_server(
-    port: u16,
-    server: State<'_, Arc<OverlayServer>>,
-) -> Result<OverlayServerStatus, String> {
-    server.start(port).await
-}
-
-#[tauri::command]
-pub fn stop_overlay_server(server: State<'_, Arc<OverlayServer>>) -> OverlayServerStatus {
-    server.stop()
-}
-
-#[tauri::command]
-pub fn get_overlay_server_status(server: State<'_, Arc<OverlayServer>>) -> OverlayServerStatus {
-    server.status()
-}
-
-#[tauri::command]
-pub fn publish_overlay_state(
-    next: OverlayState,
-    server: State<'_, Arc<OverlayServer>>,
-) -> Result<(), String> {
-    server.publish_state(next);
-    Ok(())
-}
-
 // ─── Named Profiles ─────────────────────────────────────
 
 #[tauri::command]
@@ -146,6 +118,50 @@ pub fn load_profile(name: String) -> Result<Settings, String> {
 #[tauri::command]
 pub fn list_profiles() -> Result<Vec<String>, String> {
     profiles::list_profiles()
+}
+
+// ─── Voice Chat Signaling Server ─────────────────────────
+
+#[tauri::command]
+pub async fn voice_start_room(
+    password: String,
+    ice: IceConfig,
+    port: u16,
+    vc: State<'_, Arc<VoiceChatManager>>,
+) -> Result<VoiceRoomStatus, String> {
+    vc.start_room(password, ice, port).await
+}
+
+#[tauri::command]
+pub fn voice_stop_room(
+    vc: State<'_, Arc<VoiceChatManager>>,
+    tunnel: State<'_, Arc<TunnelManager>>,
+) -> VoiceRoomStatus {
+    tunnel.stop();
+    vc.stop_room()
+}
+
+#[tauri::command]
+pub fn voice_status(vc: State<'_, Arc<VoiceChatManager>>) -> VoiceRoomStatus {
+    vc.status()
+}
+
+#[tauri::command]
+pub fn voice_start_tunnel(
+    port: u16,
+    tunnel: State<'_, Arc<TunnelManager>>,
+) -> Result<TunnelStatus, String> {
+    tunnel.start(port)
+}
+
+#[tauri::command]
+pub fn voice_stop_tunnel(tunnel: State<'_, Arc<TunnelManager>>) -> TunnelStatus {
+    tunnel.stop()
+}
+
+#[tauri::command]
+pub fn voice_tunnel_status(tunnel: State<'_, Arc<TunnelManager>>) -> TunnelStatus {
+    tunnel.status()
 }
 
 // ─── Optimized Image Storage (RAM-Efficient) ────────────
@@ -178,55 +194,4 @@ pub async fn save_image(
     fs::write(&file_path, decoded).map_err(|e| e.to_string())?;
     
     Ok(file_path.to_string_lossy().into_owned())
-}
-
-#[tauri::command]
-pub fn load_default_images() -> Result<Vec<(String, String)>, String> {
-    use std::fs;
-    use std::path::PathBuf;
-    use base64::{Engine as _, engine::general_purpose};
-    
-    let base_path = PathBuf::from("C:\\Users\\zero\\Desktop\\vtube\\images");
-    
-    let files = vec![
-        "body.png",
-        "scul.webp",
-        "clsoeyes.webp",
-        "opn eyes.webp",
-        "Mouth.webp",
-        "Speaking.webp",
-        "Ears.png",
-        "hair.png",
-        "hari part.png",
-    ];
-
-    let mut results = Vec::new();
-
-    for file in files {
-        if file == "dont add this.png" {
-            continue;
-        }
-
-        let file_path = base_path.join(file);
-        
-        if let Ok(data) = fs::read(&file_path) {
-            let base64_data = general_purpose::STANDARD.encode(&data);
-            
-            // Determine MIME type
-            let mime = if file.ends_with(".png") {
-                "image/png"
-            } else if file.ends_with(".webp") {
-                "image/webp"
-            } else if file.ends_with(".jpg") || file.ends_with(".jpeg") {
-                "image/jpeg"
-            } else {
-                "image/png"
-            };
-            
-            let data_url = format!("data:{};base64,{}", mime, base64_data);
-            results.push((file.to_string(), data_url));
-        }
-    }
-
-    Ok(results)
 }

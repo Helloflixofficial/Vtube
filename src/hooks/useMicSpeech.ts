@@ -1,7 +1,7 @@
 // ============================================================
 // hooks/useMicSpeech.ts
 // Clean, reliable direct microphone volume detection
-// 1:1 match between Live Mic Level bar and mouth animation
+// Handles no mic, permission denied, and mid-session unplugging.
 // ============================================================
 
 import { useEffect, useRef } from 'react';
@@ -16,6 +16,22 @@ interface Options {
   speakingHoldMs?: number; // ms to keep speaking mouth open after voice stops
 }
 
+function formatMicError(err: unknown): string {
+  const name = err instanceof Error ? err.name : '';
+  if (name === 'NotAllowedError' || name === 'PermissionDeniedError') {
+    return 'Microphone permission denied — allow desktop apps in Windows Privacy Settings.';
+  }
+  if (name === 'NotFoundError' || name === 'DevicesNotFoundError') {
+    return 'No microphone found — plug in a mic or headset and retry.';
+  }
+  if (name === 'NotReadableError' || name === 'TrackStartError') {
+    return 'Microphone is busy in another app or disconnected.';
+  }
+  return err instanceof Error && err.message
+    ? `Microphone error: ${err.message}`
+    : 'Unable to access microphone.';
+}
+
 export function useMicSpeech({
   enabled,
   deviceId = '',
@@ -24,17 +40,30 @@ export function useMicSpeech({
 }: Options) {
   const setSpeaking = useAppStore((s) => s.setSpeaking);
   const setMicLevel = useAppStore((s) => s.setMicLevel);
+  const setMicError = useAppStore((s) => s.setMicError);
   const audioContextRef = useRef<AudioContext | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const rafRef = useRef<number>(0);
 
   useEffect(() => {
+    if (!enabled) {
+      setMicError(null);
+      setSpeaking(false);
+      setMicLevel(0);
+      return;
+    }
+
     let aborted = false;
 
     async function initAudio() {
-      if (!enabled) return;
+      if (!navigator.mediaDevices?.getUserMedia) {
+        setMicError('Microphone API is unavailable in this environment.');
+        return;
+      }
 
       try {
+        setMicError(null);
+
         const audioConstraints: MediaTrackConstraints = {
           echoCancellation: true,
           noiseSuppression: true,
@@ -45,11 +74,15 @@ export function useMicSpeech({
         let stream: MediaStream;
         try {
           stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
-        } catch {
-          // If selected mic was unplugged/unavailable, fall back to system default
-          stream = await navigator.mediaDevices.getUserMedia({
-            audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-          });
+        } catch (primaryErr) {
+          // If a specific selected mic was unplugged, fall back cleanly to system default
+          if (deviceId) {
+            stream = await navigator.mediaDevices.getUserMedia({
+              audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+            });
+          } else {
+            throw primaryErr;
+          }
         }
 
         if (aborted) {
@@ -57,6 +90,18 @@ export function useMicSpeech({
           return;
         }
         streamRef.current = stream;
+
+        // Detect mid-session mic unplugging immediately
+        const audioTrack = stream.getAudioTracks()[0];
+        if (audioTrack) {
+          audioTrack.onended = () => {
+            if (aborted) return;
+            window.clearInterval(rafRef.current);
+            setSpeaking(false);
+            setMicLevel(0);
+            setMicError('Microphone unplugged — reconnect it and click Refresh or toggle Mic.');
+          };
+        }
 
         const AudioContextClass =
           window.AudioContext ||
@@ -84,7 +129,7 @@ export function useMicSpeech({
         const openThreshold = Math.max(1, sensitivity);
         const closeThreshold = Math.max(0.5, openThreshold * 0.7);
 
-        const tick = (nowMs: number) => {
+        const tick = () => {
           if (aborted) return;
 
           if (audioCtx.state === 'suspended') {
@@ -93,24 +138,23 @@ export function useMicSpeech({
 
           analyser.getByteTimeDomainData(timeData);
 
-          // Straightforward time-domain RMS volume (0-100)
           let sumSq = 0;
           for (let i = 0; i < timeData.length; i++) {
-            const sample = (timeData[i] - 128) / 128; // -1..1
+            const sample = (timeData[i] - 128) / 128;
             sumSq += sample * sample;
           }
           const rms = Math.sqrt(sumSq / timeData.length);
-          // Scale RMS so normal talking lands cleanly around 20-70%
           const rawPct = Math.min(100, rms * 280);
 
           smoothLevel = smoothLevel * 0.55 + rawPct * 0.45;
           const level = Math.round(smoothLevel);
 
-          if (level !== lastSentLevel) {
+          if (Math.abs(level - lastSentLevel) >= 2 || (level === 0 && lastSentLevel !== 0)) {
             lastSentLevel = level;
             setMicLevel(level);
           }
 
+          const nowMs = performance.now();
           if (isSpeaking) {
             if (smoothLevel >= closeThreshold) {
               lastLoudMs = nowMs;
@@ -126,13 +170,18 @@ export function useMicSpeech({
             lastSentSpeaking = isSpeaking;
             setSpeaking(isSpeaking);
           }
-
-          rafRef.current = requestAnimationFrame(tick);
         };
 
-        rafRef.current = requestAnimationFrame(tick);
+        // 60 ms (~16 fps) keeps lip-sync snappy at half the CPU cost, even when covered.
+        tick();
+        rafRef.current = window.setInterval(tick, 60);
       } catch (err) {
-        console.warn('[VTuber] Microphone access failed:', err);
+        if (aborted) return;
+        const message = formatMicError(err);
+        console.warn('[VTuber]', message, err);
+        setMicError(message);
+        setSpeaking(false);
+        setMicLevel(0);
       }
     }
 
@@ -140,17 +189,20 @@ export function useMicSpeech({
 
     return () => {
       aborted = true;
-      cancelAnimationFrame(rafRef.current);
+      window.clearInterval(rafRef.current);
       if (audioContextRef.current) {
         audioContextRef.current.close().catch(() => {});
         audioContextRef.current = null;
       }
       if (streamRef.current) {
-        streamRef.current.getTracks().forEach((t) => t.stop());
+        streamRef.current.getTracks().forEach((t) => {
+          t.onended = null;
+          t.stop();
+        });
         streamRef.current = null;
       }
       setSpeaking(false);
       setMicLevel(0);
     };
-  }, [enabled, deviceId, sensitivity, speakingHoldMs, setSpeaking, setMicLevel]);
+  }, [enabled, deviceId, sensitivity, speakingHoldMs, setSpeaking, setMicLevel, setMicError]);
 }

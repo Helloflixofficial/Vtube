@@ -33,9 +33,6 @@ export default defineConfig({
       output: {
         // Vite 8 (Rolldown) requires manualChunks as a function
         manualChunks(id: string) {
-          if (id.includes('pixi.js') || id.includes('@pixi/react')) {
-            return 'pixi';
-          }
           if (id.includes('react-dom') || id.includes('/react/')) {
             return 'react';
           }

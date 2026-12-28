@@ -3,13 +3,15 @@
 // ============================================================
 
 mod commands;
-mod overlay_server;
 mod platform;
 mod profiles;
 mod state;
+mod tunnel;
+mod voice_chat;
 
-use overlay_server::OverlayServer;
 use state::AppState;
+use tunnel::TunnelManager;
+use voice_chat::VoiceChatManager;
 use std::sync::Arc;
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder},
@@ -20,11 +22,13 @@ use tauri::{
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app_state = Arc::new(AppState::default());
-    let overlay_server = Arc::new(OverlayServer::default());
+    let voice_chat = Arc::new(VoiceChatManager::default());
+    let tunnel = Arc::new(TunnelManager::default());
 
     tauri::Builder::default()
         .manage(app_state)
-        .manage(overlay_server)
+        .manage(voice_chat)
+        .manage(tunnel)
         .invoke_handler(tauri::generate_handler![
             // Existing commands (preserved unchanged)
             commands::get_settings,
@@ -38,16 +42,18 @@ pub fn run() {
             // Additive commands
             commands::set_click_through,
             commands::get_platform_capabilities,
-            commands::start_overlay_server,
-            commands::stop_overlay_server,
-            commands::get_overlay_server_status,
-            commands::publish_overlay_state,
             commands::save_profile,
             commands::load_profile,
             commands::list_profiles,
             // Optimized image storage
             commands::save_image,
-            commands::load_default_images,
+            // Voice Chat signaling server
+            commands::voice_start_room,
+            commands::voice_stop_room,
+            commands::voice_status,
+            commands::voice_start_tunnel,
+            commands::voice_stop_tunnel,
+            commands::voice_tunnel_status,
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -85,14 +91,12 @@ pub fn run() {
             let out_chroma_green = MenuItemBuilder::with_id("out_chroma_green", "Chroma Key: Green").build(app)?;
             let out_chroma_blue = MenuItemBuilder::with_id("out_chroma_blue", "Chroma Key: Blue").build(app)?;
             let out_chroma_magenta = MenuItemBuilder::with_id("out_chroma_magenta", "Chroma Key: Magenta").build(app)?;
-            let out_browser_source = MenuItemBuilder::with_id("out_browser_source", "Toggle Browser Source (127.0.0.1:4789)").build(app)?;
             let output_menu = SubmenuBuilder::new(app, "Output")
                 .items(&[
                     &out_transparent,
                     &out_chroma_green,
                     &out_chroma_blue,
                     &out_chroma_magenta,
-                    &out_browser_source,
                 ])
                 .build()?;
 
@@ -138,6 +142,7 @@ pub fn run() {
                             } else {
                                 let _ = win.show();
                                 let _ = win.set_focus();
+                                let _ = win.emit("tray-window-shown", ());
                             }
                         }
                     }
@@ -212,26 +217,6 @@ pub fn run() {
                             let _ = win.emit("tray-output-background", "#ff00ff");
                         }
                     }
-                    "out_browser_source" => {
-                        let server = Arc::clone(&app.state::<Arc<OverlayServer>>());
-                        let app_handle = app.clone();
-                        tauri::async_runtime::spawn(async move {
-                            let status = if server.status().running {
-                                server.stop()
-                            } else {
-                                match server.start(4789).await {
-                                    Ok(s) => s,
-                                    Err(err) => {
-                                        log::warn!("failed to start overlay server: {err}");
-                                        return;
-                                    }
-                                }
-                            };
-                            if let Some(win) = app_handle.get_webview_window("main") {
-                                let _ = win.emit("tray-overlay-server-status", status);
-                            }
-                        });
-                    }
                     "profiles" => {
                         if let Some(win) = app.get_webview_window("main") {
                             let _ = win.show();
@@ -269,6 +254,7 @@ pub fn run() {
                             } else {
                                 let _ = win.show();
                                 let _ = win.set_focus();
+                                let _ = win.emit("tray-window-shown", ());
                             }
                         }
                     }

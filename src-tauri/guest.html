@@ -1,0 +1,847 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1" />
+  <title>PNG VTuber · Voice Chat</title>
+  <style>
+    :root {
+      --bg: #08090c;
+      --surface: #14151c;
+      --surface-2: #1c1e28;
+      --border: rgba(255, 255, 255, 0.09);
+      --text: #f2f4f8;
+      --muted: #98a0b3;
+      --accent: #5865f2;
+      --ok: #22c55e;
+      --bad: #ed4245;
+    }
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: Inter, "Segoe UI", system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    /* ── Join Card ── */
+    .join-card {
+      width: 100%;
+      max-width: 420px;
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px;
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+    }
+    .brand { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; }
+    .brand-dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 10px var(--ok); }
+    h1 { font-size: 19px; font-weight: 700; }
+    .sub { font-size: 12px; color: var(--muted); margin-bottom: 16px; }
+    label { display: block; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); margin: 12px 0 6px; }
+    input[type="text"], input[type="password"] {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0d0e13;
+      color: var(--text);
+      font-size: 14px;
+      outline: none;
+    }
+    input:focus { border-color: var(--accent); }
+    .avatar-pick { display: flex; align-items: center; gap: 12px; }
+    .avatar-prev {
+      width: 52px; height: 52px; border-radius: 50%;
+      background: #232634; border: 2px solid var(--border);
+      overflow: hidden; display: flex; align-items: center; justify-content: center;
+      font-size: 20px; flex-shrink: 0;
+    }
+    .avatar-prev img { width: 100%; height: 100%; object-fit: cover; }
+    .swatches { display: flex; gap: 7px; flex-wrap: wrap; }
+    .swatch {
+      width: 24px; height: 24px; border-radius: 50%;
+      border: 2px solid transparent; cursor: pointer; padding: 0;
+    }
+    .swatch.active { border-color: #fff; transform: scale(1.12); }
+
+    button {
+      font: inherit; cursor: pointer; border: none; border-radius: 10px;
+      padding: 10px 14px; font-weight: 600; font-size: 13.5px;
+      transition: transform 0.1s, opacity 0.12s, background 0.12s;
+    }
+    button:active { transform: scale(0.97); }
+    .btn-primary { width: 100%; background: var(--accent); color: #fff; margin-top: 18px; padding: 12px; font-weight: 700; }
+    .btn-ghost { background: rgba(255, 255, 255, 0.08); color: var(--text); border: 1px solid var(--border); }
+    .err {
+      display: none; margin-top: 12px; padding: 10px 12px; border-radius: 10px;
+      background: rgba(237, 66, 69, 0.15); border: 1px solid rgba(237, 66, 69, 0.45);
+      color: #fca5a5; font-size: 12.5px; line-height: 1.4;
+    }
+
+    /* ── Discord-style VC Stage ── */
+    .stage {
+      width: 100%;
+      max-width: 720px;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+    .stage-top {
+      display: flex; align-items: center; justify-content: space-between;
+      padding: 0 4px; font-size: 12.5px; color: var(--muted);
+    }
+    .stage-top strong { color: var(--text); font-size: 14px; }
+    .tiles-grid {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 10px;
+      width: 100%;
+    }
+    @media (max-width: 440px) {
+      .tiles-grid { gap: 8px; }
+      .tile { min-height: 118px; }
+    }
+    .tile {
+      position: relative;
+      aspect-ratio: 16 / 10;
+      min-height: 132px;
+      border-radius: 14px;
+      background: #2b2d38;
+      border: 3px solid transparent;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: border-color 0.1s, box-shadow 0.1s;
+    }
+    .tile.speaking {
+      border-color: var(--ok);
+      box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.35), 0 0 18px rgba(34, 197, 94, 0.25);
+    }
+    .tile-av {
+      width: 76px;
+      height: 76px;
+      border-radius: 50%;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: rgba(0, 0, 0, 0.28);
+      font-size: 30px;
+      font-weight: 800;
+      color: #fff;
+      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.28);
+    }
+    .tile-av img { width: 100%; height: 100%; object-fit: cover; }
+    .tile-mute {
+      position: absolute;
+      left: 8px;
+      bottom: 8px;
+      width: 28px;
+      height: 28px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.58);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      color: #fff;
+    }
+    .tile-name {
+      position: absolute;
+      right: 8px;
+      bottom: 8px;
+      max-width: calc(100% - 52px);
+      padding: 3px 8px;
+      border-radius: 8px;
+      background: rgba(0, 0, 0, 0.52);
+      color: #fff;
+      font-size: 11.5px;
+      font-weight: 600;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .tile-badge {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.55);
+      color: #d8dee9;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    /* ── Bottom Discord Control Bar (grouped icon pills + red leave) ── */
+    .dock-row {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .dock-group {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      padding: 6px;
+      background: #14151a;
+      border: 1px solid var(--border);
+      border-radius: 14px;
+    }
+    .dock-btn {
+      width: 44px;
+      height: 40px;
+      border-radius: 10px;
+      background: transparent;
+      color: #f2f4f8;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+    .dock-btn:hover { background: rgba(255, 255, 255, 0.1); }
+    .dock-btn.off { background: rgba(237, 66, 69, 0.22); color: #fca5a5; }
+    .dock-btn.active { background: rgba(34, 197, 94, 0.22); color: #4ade80; }
+    .dock-leave {
+      width: 52px;
+      height: 52px;
+      border-radius: 14px;
+      background: var(--bad);
+      color: #fff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 0;
+    }
+    .dock-leave:hover { background: #dc2626; }
+    .screen-stage {
+      display: none;
+      width: 100%;
+      border-radius: 14px;
+      overflow: hidden;
+      background: #050608;
+      border: 1px solid var(--border);
+      aspect-ratio: 16 / 9;
+      position: relative;
+    }
+    .screen-stage.show { display: block; }
+    .screen-stage video { width: 100%; height: 100%; object-fit: contain; background: #000; }
+    .screen-tag {
+      position: absolute; top: 8px; left: 8px;
+      padding: 3px 9px; border-radius: 999px;
+      background: rgba(237, 66, 69, 0.85); color: #fff;
+      font-size: 10.5px; font-weight: 700;
+    }
+    /* ── Edit Name & Profile Modal (3 dots menu) ── */
+    .profile-modal {
+      position: fixed; inset: 0; z-index: 50;
+      background: rgba(0, 0, 0, 0.6);
+      display: flex; align-items: center; justify-content: center; padding: 16px;
+    }
+    .profile-card {
+      width: 100%; max-width: 360px;
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 16px; padding: 18px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.6);
+    }
+    .profile-card h2 { font-size: 15px; margin-bottom: 10px; }
+    .profile-actions { display: flex; gap: 8px; margin-top: 14px; }
+    .profile-actions button { flex: 1; }
+    .audio-unlock {
+      display: none;
+      width: 100%;
+      padding: 10px;
+      border-radius: 10px;
+      background: rgba(34, 197, 94, 0.18);
+      border: 1px solid rgba(34, 197, 94, 0.5);
+      color: #bbf7d0;
+      font-weight: 700;
+      text-align: center;
+    }
+    .hidden { display: none !important; }
+    #audio-sink { position: fixed; width: 0; height: 0; overflow: hidden; pointer-events: none; }
+  </style>
+</head>
+<body>
+  <div id="audio-sink" aria-hidden="true"></div>
+
+  <!-- Join Screen -->
+  <div class="join-card" id="join-view">
+    <div class="brand">
+      <span class="brand-dot"></span>
+      <h1>Voice Chat</h1>
+    </div>
+    <p class="sub">Real-time Discord-style audio room · max 6 people</p>
+
+    <label for="pw">Room password</label>
+    <input id="pw" type="password" placeholder="Enter room password" autocomplete="off" />
+
+    <label for="name">Display name</label>
+    <input id="name" type="text" maxlength="24" placeholder="Your name" autocomplete="off" />
+
+    <label>Profile picture (auto-resized to 128×128)</label>
+    <div class="avatar-pick">
+      <div class="avatar-prev" id="av-prev">🙂</div>
+      <button type="button" class="btn-ghost" id="av-btn">Choose image</button>
+      <input type="file" id="av-file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+    </div>
+
+    <label>Tile color</label>
+    <div class="swatches" id="swatches"></div>
+
+    <button type="button" class="btn-primary" id="join-btn">Join Voice</button>
+    <div class="err" id="join-err"></div>
+  </div>
+
+  <!-- Active VC Grid -->
+  <div class="stage hidden" id="room-view">
+    <div class="stage-top">
+      <strong>🔊 Voice Channel</strong>
+      <span id="room-sub">Connected · Opus 32 kbps</span>
+    </div>
+
+    <button type="button" class="audio-unlock" id="unlock-btn">🔊 Tap to enable audio</button>
+
+    <div class="screen-stage" id="screen-stage">
+      <video id="screen-video" autoplay playsinline muted></video>
+      <span class="screen-tag">LIVE SCREEN</span>
+    </div>
+
+    <div class="tiles-grid" id="peers-grid"></div>
+
+    <div class="dock-row">
+      <div class="dock-group">
+        <button type="button" class="dock-btn" id="mute-btn" title="Mute / Unmute" aria-label="Mute or unmute microphone"></button>
+        <button type="button" class="dock-btn" id="deafen-btn" title="Deafen / Undeafen" aria-label="Deafen or undeafen"></button>
+      </div>
+      <div class="dock-group">
+        <button type="button" class="dock-btn" id="share-btn" title="Share Screen" aria-label="Share screen"></button>
+        <button type="button" class="dock-btn" id="more-btn" title="Edit Name &amp; Profile" aria-label="Edit name and profile"></button>
+      </div>
+      <button type="button" class="dock-leave" id="leave-btn" title="End Call" aria-label="End call"></button>
+    </div>
+
+    <div class="err" id="room-err"></div>
+  </div>
+
+  <!-- 3-Dots Edit Name & Profile Modal -->
+  <div class="profile-modal hidden" id="profile-modal">
+    <div class="profile-card">
+      <h2>Edit Name &amp; Profile</h2>
+      <label for="edit-name">Display name</label>
+      <input id="edit-name" type="text" maxlength="24" placeholder="Your name" autocomplete="off" />
+      <label>Profile picture (128×128)</label>
+      <div class="avatar-pick">
+        <div class="avatar-prev" id="edit-av-prev">🙂</div>
+        <button type="button" class="btn-ghost" id="edit-av-btn">Change image</button>
+        <input type="file" id="edit-av-file" accept="image/png,image/jpeg,image/webp" class="hidden" />
+      </div>
+      <label>Tile color</label>
+      <div class="swatches" id="edit-swatches"></div>
+      <div class="profile-actions">
+        <button type="button" class="btn-ghost" id="edit-cancel">Cancel</button>
+        <button type="button" class="btn-primary" id="edit-save" style="margin-top:0">Save</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const OPUS_BPS = 32000;
+    const TILE_COLORS = ['#8f1d24', '#c7e3ef', '#4c3e3a', '#7c8598', '#232833', '#2e4f43', '#493861', '#c7b8a8'];
+    const MUTED_SVG = '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>';
+    const MIC_ON_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>';
+    const MIC_OFF_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="1" y1="1" x2="23" y2="23"/><path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6"/><path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23"/><line x1="12" y1="19" x2="12" y2="23"/><line x1="8" y1="23" x2="16" y2="23"/></svg>';
+    const HEADPHONES_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 18v-6a9 9 0 0 1 18 0v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>';
+    const DEAFEN_OFF_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><line x1="2" y1="2" x2="22" y2="22"/><path d="M3 18v-6a9 9 0 0 1 14.2-7.3"/><path d="M21 12v6"/><path d="M21 19a2 2 0 0 1-2 2h-1a2 2 0 0 1-2-2v-3a2 2 0 0 1 2-2h3zM3 19a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2v-3a2 2 0 0 0-2-2H3z"/></svg>';
+    const SCREEN_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/><polyline points="12 12 15 9 12 6"/><line x1="9" y1="9" x2="15" y2="9"/></svg>';
+    const DOTS_SVG = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg>';
+    const LEAVE_SVG = '<svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>';
+
+    let ws = null, myId = null, localStream = null, screenStream = null, audioCtx = null;
+    let myName = '', myAvatar = '', myColor = TILE_COLORS[4], isMuted = false, isDeafened = false;
+    let editAvatarDraft = '', editColorDraft = myColor;
+    let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
+    const peers = new Map(); // id -> { info, pc, audio, analyser, data, pendingIce, speaking }
+    let speakTimer = null;
+
+    const $ = (id) => document.getElementById(id);
+    const showErr = (id, msg) => { const el = $(id); el.textContent = msg; el.style.display = msg ? 'block' : 'none'; };
+
+    // Tile color picker
+    TILE_COLORS.forEach((c) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'swatch' + (c === myColor ? ' active' : '');
+      b.style.background = c;
+      b.onclick = () => {
+        myColor = c;
+        document.querySelectorAll('.swatch').forEach((s) => s.classList.remove('active'));
+        b.classList.add('active');
+      };
+      $('swatches').appendChild(b);
+    });
+
+    function colorForId(id) {
+      let h = 0;
+      for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0;
+      return TILE_COLORS[h % TILE_COLORS.length];
+    }
+
+    // Resize profile image to 128x128 in browser before sending
+    function resizeAvatar(file) {
+      return new Promise((resolve, reject) => {
+        if (!['image/png','image/jpeg','image/webp'].includes(file.type)) {
+          return reject(new Error('Use PNG, JPG, or WebP image.'));
+        }
+        const reader = new FileReader();
+        reader.onerror = () => reject(new Error('Could not read image.'));
+        reader.onload = (e) => {
+          const img = new Image();
+          img.onerror = () => reject(new Error('Invalid or corrupt image.'));
+          img.onload = () => {
+            const c = document.createElement('canvas');
+            c.width = 128; c.height = 128;
+            const ctx = c.getContext('2d');
+            const s = Math.min(img.width, img.height);
+            ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 128, 128);
+            const webp = c.toDataURL('image/webp', 0.8);
+            resolve(webp.startsWith('data:image/webp') ? webp : c.toDataURL('image/jpeg', 0.82));
+          };
+          img.src = e.target.result;
+        };
+        reader.readAsDataURL(file);
+      });
+    }
+
+    $('av-btn').onclick = () => $('av-file').click();
+    $('av-file').onchange = async (e) => {
+      const f = e.target.files[0];
+      if (!f) return;
+      try {
+        myAvatar = await resizeAvatar(f);
+        const prev = $('av-prev');
+        prev.textContent = '';
+        const img = document.createElement('img');
+        img.src = myAvatar;
+        prev.appendChild(img);
+        showErr('join-err', '');
+      } catch (err) {
+        showErr('join-err', err.message);
+      }
+    };
+
+    function tuneOpusSdp(sdp) {
+      return sdp.replace(/a=fmtp:(\d+) (.*minptime=10.*)/g, (_, pt, rest) => {
+        if (rest.includes('maxaveragebitrate')) return `a=fmtp:${pt} ${rest}`;
+        return `a=fmtp:${pt} ${rest};maxaveragebitrate=${OPUS_BPS};stereo=0;usedtx=1`;
+      });
+    }
+
+    function send(obj) { if (ws && ws.readyState === 1) ws.send(JSON.stringify(obj)); }
+
+    function ensureAudioCtx() {
+      if (!audioCtx) {
+        const Ctx = window.AudioContext || window.webkitAudioContext;
+        if (Ctx) audioCtx = new Ctx();
+      }
+      if (audioCtx && audioCtx.state === 'suspended') {
+        audioCtx.resume().catch(() => {});
+      }
+      return audioCtx;
+    }
+
+    function makeTile(id, info, isSelf) {
+      const tile = document.createElement('div');
+      tile.className = 'tile';
+      tile.id = 'peer-' + id;
+      tile.style.background = isSelf ? myColor : colorForId(id);
+
+      const av = document.createElement('div');
+      av.className = 'tile-av';
+      if (info.avatar && /^data:image\/(png|jpeg|webp);base64,/.test(info.avatar)) {
+        const img = document.createElement('img');
+        img.src = info.avatar;
+        img.alt = '';
+        av.appendChild(img);
+      } else {
+        av.textContent = (info.name || '?').slice(0, 1).toUpperCase();
+      }
+      tile.appendChild(av);
+
+      if (info.isHost) {
+        const badge = document.createElement('div');
+        badge.className = 'tile-badge';
+        badge.textContent = 'HOST';
+        tile.appendChild(badge);
+      }
+
+      if (info.muted) {
+        const mute = document.createElement('div');
+        mute.className = 'tile-mute';
+        mute.innerHTML = MUTED_SVG;
+        tile.appendChild(mute);
+      }
+
+      const nm = document.createElement('div');
+      nm.className = 'tile-name';
+      nm.textContent = info.name + (isSelf ? ' (You)' : '');
+      tile.appendChild(nm);
+
+      return tile;
+    }
+
+    function renderGrid() {
+      const grid = $('peers-grid');
+      grid.textContent = '';
+      if (myId) grid.appendChild(makeTile(myId, { name: myName, avatar: myAvatar, muted: isMuted, isHost: false }, true));
+      for (const [id, p] of peers) grid.appendChild(makeTile(id, p.info, false));
+      $('room-sub').textContent = `${peers.size + 1}/6 connected · Opus 32 kbps`;
+    }
+
+    function attachMeter(stream, target) {
+      try {
+        const ctx = ensureAudioCtx();
+        if (!ctx) return;
+        const src = ctx.createMediaStreamSource(stream);
+        const an = ctx.createAnalyser();
+        an.fftSize = 256;
+        src.connect(an);
+        target.analyser = an;
+        target.data = new Uint8Array(an.fftSize);
+      } catch (_) {}
+    }
+
+    function attachLocalTracks(pc) {
+      if (!localStream) return;
+      const existing = new Set(pc.getSenders().map((s) => s.track && s.track.id).filter(Boolean));
+      localStream.getAudioTracks().forEach((t) => {
+        if (!existing.has(t.id)) pc.addTrack(t, localStream);
+      });
+    }
+
+    async function flushPendingIce(entry) {
+      if (!entry.pc.remoteDescription) return;
+      while (entry.pendingIce.length > 0) {
+        const c = entry.pendingIce.shift();
+        try { await entry.pc.addIceCandidate(c); } catch (_) {}
+      }
+    }
+
+    function unlockAllAudio() {
+      ensureAudioCtx();
+      let blocked = false;
+      for (const [, p] of peers) {
+        if (p.audio) {
+          p.audio.muted = isDeafened;
+          const pr = p.audio.play();
+          if (pr && pr.catch) pr.catch(() => { blocked = true; $('unlock-btn').style.display = 'block'; });
+        }
+      }
+      if (!blocked) $('unlock-btn').style.display = 'none';
+    }
+    $('unlock-btn').onclick = unlockAllAudio;
+
+    function createPeerConnection(info, createOffer) {
+      const pc = new RTCPeerConnection({ iceServers });
+      const entry = { info, pc, audio: null, analyser: null, data: null, pendingIce: [], speaking: false };
+      peers.set(info.id, entry);
+
+      attachLocalTracks(pc);
+
+      pc.onicecandidate = (ev) => {
+        if (ev.candidate) send({ type: 'ice', to: info.id, candidate: ev.candidate });
+      };
+      pc.ontrack = (ev) => {
+        const stream = ev.streams[0];
+        if (!stream) return;
+        let audio = entry.audio;
+        if (!audio) {
+          audio = document.createElement('audio');
+          audio.autoplay = true;
+          audio.setAttribute('playsinline', '');
+          $('audio-sink').appendChild(audio);
+          entry.audio = audio;
+        }
+        audio.srcObject = stream;
+        audio.muted = isDeafened;
+        const pr = audio.play();
+        if (pr && pr.catch) {
+          pr.catch(() => { $('unlock-btn').style.display = 'block'; });
+        }
+        attachMeter(stream, entry);
+      };
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === 'failed') {
+          showErr('room-err', 'A peer connection failed (their network may need a TURN server).');
+        }
+      };
+
+      if (createOffer) {
+        pc.createOffer().then(async (offer) => {
+          offer.sdp = tuneOpusSdp(offer.sdp || '');
+          await pc.setLocalDescription(offer);
+          send({ type: 'offer', to: info.id, sdp: pc.localDescription });
+        }).catch(() => {});
+      }
+      renderGrid();
+      return entry;
+    }
+
+    function startSpeakingLoop() {
+      if (speakTimer) clearInterval(speakTimer);
+      const localMeter = { analyser: null, data: null };
+      if (localStream) attachMeter(localStream, localMeter);
+
+      const levelOf = (m) => {
+        if (!m.analyser || !m.data) return 0;
+        m.analyser.getByteTimeDomainData(m.data);
+        let sq = 0;
+        for (let i = 0; i < m.data.length; i++) { const v = (m.data[i] - 128) / 128; sq += v * v; }
+        return Math.sqrt(sq / m.data.length);
+      };
+
+      speakTimer = setInterval(() => {
+        if (myId) {
+          const el = $('peer-' + myId);
+          if (el) el.classList.toggle('speaking', !isMuted && levelOf(localMeter) > 0.03);
+        }
+        for (const [id, p] of peers) {
+          const el = $('peer-' + id);
+          if (el) el.classList.toggle('speaking', !p.info.muted && levelOf(p) > 0.03);
+        }
+      }, 66);
+    }
+
+    function stopScreenShare() {
+      if (screenStream) {
+        screenStream.getTracks().forEach((t) => t.stop());
+        screenStream = null;
+      }
+      $('screen-video').srcObject = null;
+      $('screen-stage').classList.remove('show');
+      $('share-btn').classList.remove('active');
+    }
+
+    function refreshDockIcons() {
+      $('mute-btn').innerHTML = isMuted ? MIC_OFF_SVG : MIC_ON_SVG;
+      $('mute-btn').classList.toggle('off', isMuted);
+      $('deafen-btn').innerHTML = isDeafened ? DEAFEN_OFF_SVG : HEADPHONES_SVG;
+      $('deafen-btn').classList.toggle('off', isDeafened);
+      $('share-btn').innerHTML = SCREEN_SVG;
+      $('more-btn').innerHTML = DOTS_SVG;
+      $('leave-btn').innerHTML = LEAVE_SVG;
+    }
+    refreshDockIcons();
+
+    function cleanup(msg) {
+      stopScreenShare();
+      if (speakTimer) { clearInterval(speakTimer); speakTimer = null; }
+      for (const [, p] of peers) {
+        try { p.pc.close(); } catch (_) {}
+        if (p.audio) { p.audio.srcObject = null; p.audio.remove(); }
+      }
+      peers.clear();
+      if (localStream) { localStream.getTracks().forEach((t) => t.stop()); localStream = null; }
+      if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
+      if (ws) { try { ws.close(); } catch (_) {} ws = null; }
+      myId = null;
+      $('unlock-btn').style.display = 'none';
+      $('room-view').classList.add('hidden');
+      $('join-view').classList.remove('hidden');
+      if (msg) showErr('join-err', msg);
+    }
+
+    $('join-btn').onclick = async () => {
+      const pw = $('pw').value.trim();
+      myName = $('name').value.trim();
+      if (!pw) return showErr('join-err', 'Please enter the room password.');
+      if (!myName) return showErr('join-err', 'Please enter your name.');
+      showErr('join-err', '');
+
+      // Resume audio context inside user gesture so remote audio plays immediately
+      ensureAudioCtx();
+
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false,
+        });
+      } catch (err) {
+        return showErr('join-err', 'Microphone is blocked or not found. Allow mic access in your browser and try again.');
+      }
+
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      ws = new WebSocket(`${proto}//${location.host}/ws`);
+      ws.onopen = () => send({ type: 'join', password: pw, name: myName, avatar: myAvatar });
+      ws.onerror = () => cleanup('Could not connect to the voice room.');
+      ws.onclose = () => { if (myId) cleanup('Disconnected from the room.'); };
+      ws.onmessage = async (ev) => {
+        let m; try { m = JSON.parse(ev.data); } catch { return; }
+        if (m.type === 'error') {
+          showErr('join-err', m.message || 'Join failed.');
+          if (m.code === 'room-full' || m.code === 'rate-limited') cleanup(m.message);
+        } else if (m.type === 'joined') {
+          myId = m.id;
+          const ic = m.ice || {};
+          iceServers = [{ urls: ic.stunUrl || 'stun:stun.l.google.com:19302' }];
+          if (ic.turnUrl) iceServers.push({ urls: ic.turnUrl, username: ic.turnUsername || '', credential: ic.turnCredential || '' });
+          $('join-view').classList.add('hidden');
+          $('room-view').classList.remove('hidden');
+          showErr('room-err', '');
+          for (const p of (m.peers || [])) createPeerConnection(p, true);
+          renderGrid();
+          startSpeakingLoop();
+        } else if (m.type === 'peer-joined') {
+          if (m.peer && m.peer.id !== myId && !peers.has(m.peer.id)) {
+            createPeerConnection(m.peer, false);
+          }
+        } else if (m.type === 'peer-left') {
+          const p = peers.get(m.id);
+          if (p) {
+            try { p.pc.close(); } catch (_) {}
+            if (p.audio) { p.audio.srcObject = null; p.audio.remove(); }
+            peers.delete(m.id);
+            renderGrid();
+          }
+        } else if (m.type === 'offer') {
+          let entry = peers.get(m.from);
+          if (!entry) entry = createPeerConnection({ id: m.from, name: 'Friend', avatar: '', muted: false }, false);
+          attachLocalTracks(entry.pc);
+          await entry.pc.setRemoteDescription(m.sdp);
+          await flushPendingIce(entry);
+          const ans = await entry.pc.createAnswer();
+          ans.sdp = tuneOpusSdp(ans.sdp || '');
+          await entry.pc.setLocalDescription(ans);
+          send({ type: 'answer', to: m.from, sdp: entry.pc.localDescription });
+        } else if (m.type === 'answer') {
+          const entry = peers.get(m.from);
+          if (entry) {
+            await entry.pc.setRemoteDescription(m.sdp);
+            await flushPendingIce(entry);
+          }
+        } else if (m.type === 'ice') {
+          const entry = peers.get(m.from);
+          if (entry && m.candidate) {
+            if (entry.pc.remoteDescription) {
+              entry.pc.addIceCandidate(m.candidate).catch(() => {});
+            } else {
+              entry.pendingIce.push(m.candidate);
+            }
+          }
+        } else if (m.type === 'peer-state') {
+          const entry = peers.get(m.id);
+          if (entry) { entry.info.muted = Boolean(m.muted); renderGrid(); }
+        } else if (m.type === 'peer-profile') {
+          if (m.id === myId) {
+            if (m.name) myName = m.name;
+            if (m.avatar) myAvatar = m.avatar;
+            renderGrid();
+          } else {
+            const entry = peers.get(m.id);
+            if (entry) {
+              if (m.name) entry.info.name = m.name;
+              if (m.avatar) entry.info.avatar = m.avatar;
+              renderGrid();
+            }
+          }
+        } else if (m.type === 'force-mute') {
+          isMuted = Boolean(m.muted);
+          if (localStream) localStream.getAudioTracks().forEach((t) => t.enabled = !isMuted);
+          refreshDockIcons();
+          renderGrid();
+        } else if (m.type === 'kicked') {
+          cleanup('You were removed from the room by the host.');
+        } else if (m.type === 'room-ended') {
+          cleanup('The host ended the room.');
+        }
+      };
+    };
+
+    $('mute-btn').onclick = () => {
+      isMuted = !isMuted;
+      if (localStream) localStream.getAudioTracks().forEach((t) => t.enabled = !isMuted);
+      refreshDockIcons();
+      send({ type: 'state', muted: isMuted });
+      renderGrid();
+    };
+    $('deafen-btn').onclick = () => {
+      isDeafened = !isDeafened;
+      refreshDockIcons();
+      for (const [, p] of peers) {
+        if (p.audio) p.audio.muted = isDeafened;
+      }
+    };
+    $('share-btn').onclick = async () => {
+      if (screenStream) { stopScreenShare(); return; }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) {
+        return showErr('room-err', 'Screen sharing is not supported on this browser.');
+      }
+      try {
+        screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+        $('screen-video').srcObject = screenStream;
+        $('screen-stage').classList.add('show');
+        $('share-btn').classList.add('active');
+        screenStream.getVideoTracks()[0].onended = stopScreenShare;
+      } catch (_) {}
+    };
+    $('more-btn').onclick = () => {
+      editAvatarDraft = myAvatar;
+      editColorDraft = myColor;
+      $('edit-name').value = myName;
+      const prev = $('edit-av-prev');
+      prev.textContent = '';
+      if (myAvatar) {
+        const img = document.createElement('img'); img.src = myAvatar; prev.appendChild(img);
+      } else {
+        prev.textContent = (myName || '🙂').slice(0, 1).toUpperCase();
+      }
+      const sw = $('edit-swatches');
+      sw.textContent = '';
+      TILE_COLORS.forEach((c) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'swatch' + (c === editColorDraft ? ' active' : '');
+        b.style.background = c;
+        b.onclick = () => {
+          editColorDraft = c;
+          sw.querySelectorAll('.swatch').forEach((x) => x.classList.remove('active'));
+          b.classList.add('active');
+        };
+        sw.appendChild(b);
+      });
+      $('profile-modal').classList.remove('hidden');
+    };
+    $('edit-av-btn').onclick = () => $('edit-av-file').click();
+    $('edit-av-file').onchange = async (e) => {
+      const f = e.target.files[0]; if (!f) return;
+      try {
+        editAvatarDraft = await resizeAvatar(f);
+        const prev = $('edit-av-prev'); prev.textContent = '';
+        const img = document.createElement('img'); img.src = editAvatarDraft; prev.appendChild(img);
+      } catch (err) {
+        showErr('room-err', err.message);
+      }
+    };
+    $('edit-cancel').onclick = () => $('profile-modal').classList.add('hidden');
+    $('edit-save').onclick = () => {
+      const nextName = $('edit-name').value.trim();
+      if (nextName) myName = nextName;
+      myAvatar = editAvatarDraft;
+      myColor = editColorDraft;
+      send({ type: 'profile', name: myName, avatar: myAvatar });
+      renderGrid();
+      $('profile-modal').classList.add('hidden');
+    };
+    $('leave-btn').onclick = () => cleanup('');
+  </script>
+</body>
+</html>

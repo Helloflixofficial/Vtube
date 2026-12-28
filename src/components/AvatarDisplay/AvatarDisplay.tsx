@@ -8,6 +8,8 @@ import { type FC, useRef, useState, useEffect, useMemo, memo, type CSSProperties
 import { useAppStore } from '../../store/useAppStore';
 import { useMicSpeech } from '../../hooks/useMicSpeech';
 import { useCameraBlink } from '../../hooks/useCameraBlink';
+import { hasCustomEyePair } from '../../types/eyes';
+import EyePairRenderer from './EyePairRenderer';
 import type { CharacterLayer } from '../../types';
 
 interface LayerRenderProps {
@@ -15,16 +17,29 @@ interface LayerRenderProps {
   style: CSSProperties;
 }
 
-const AvatarLayerImage = memo(({ layer, style }: LayerRenderProps) => (
-  <img
-    src={layer.src}
-    alt={layer.name}
-    className="avatar-img"
-    draggable={false}
-    style={style}
-    onError={() => console.warn('[AvatarDisplay] Failed to render layer:', layer.name, layer.src.slice(0, 64))}
-  />
-));
+const AvatarLayerImage = memo(({ layer, style }: LayerRenderProps) => {
+  const [broken, setBroken] = useState(false);
+
+  useEffect(() => {
+    setBroken(false);
+  }, [layer.src]);
+
+  if (broken) return null;
+
+  return (
+    <img
+      src={layer.src}
+      alt={layer.name}
+      className="avatar-img"
+      draggable={false}
+      style={style}
+      onError={() => {
+        console.warn('[AvatarDisplay] Missing or corrupt layer image:', layer.name);
+        setBroken(true);
+      }}
+    />
+  );
+});
 AvatarLayerImage.displayName = 'AvatarLayerImage';
 
 const AvatarDisplay: FC = () => {
@@ -32,6 +47,7 @@ const AvatarDisplay: FC = () => {
   const speaking = useAppStore((s) => s.speaking);
   const cameraActive = useAppStore((s) => s.cameraActive);
   const faceDetected = useAppStore((s) => s.faceDetected);
+  const isSleeping = useAppStore((s) => s.isSleeping);
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
 
@@ -45,8 +61,6 @@ const AvatarDisplay: FC = () => {
   const [isAutoBlinking, setIsAutoBlinking] = useState(false);
   const [isCamBlinking, setIsCamBlinking] = useState(false);
   const [eyeOffset, setEyeOffset] = useState({ x: 0, y: 0 });
-  const [breatheY, setBreatheY] = useState(0);
-  const [bobY, setBobY] = useState(0);
   const [hudText, setHudText] = useState<string | null>(null);
   const hudTimerRef = useRef<number | undefined>(undefined);
   const wheelPersistRef = useRef<number | undefined>(undefined);
@@ -94,9 +108,14 @@ const AvatarDisplay: FC = () => {
       .sort((a, b) => a.zIndex - b.zIndex);
   }, [settings.characterLayers]);
 
+  const customEyeRigActive = useMemo(
+    () => hasCustomEyePair(settings.myEyes),
+    [settings.myEyes]
+  );
+
   const hasBlinkLayers = useMemo(
-    () => layers.some((l) => l.animateOnBlink || l.type === 'eyes_base'),
-    [layers]
+    () => customEyeRigActive || layers.some((l) => l.animateOnBlink || l.type === 'eyes_base'),
+    [customEyeRigActive, layers]
   );
   const hasEyeTrackLayers = useMemo(() => layers.some((l) => l.trackEyes), [layers]);
   const hasBreatheLayers = useMemo(() => layers.some((l) => l.breatheIdle), [layers]);
@@ -111,7 +130,7 @@ const AvatarDisplay: FC = () => {
   const isBlinking = useCameraBlinkSync ? isCamBlinking : isAutoBlinking;
 
   useCameraBlink({
-    enabled: cameraActive && hasBlinkLayers,
+    enabled: !isSleeping && cameraActive && hasBlinkLayers,
     onBlinkChange: setIsCamBlinking,
     blinkThreshold: 0.28,
   });
@@ -161,37 +180,17 @@ const AvatarDisplay: FC = () => {
     };
   }, [hasEyeTrackLayers]);
 
-  // Idle breathing & talking bob animation loop (only runs when enabled on layers)
-  useEffect(() => {
-    const needBreathe = hasBreatheLayers && !speaking;
-    const needBob = hasBobLayers && speaking;
-    if (!needBreathe && !needBob) {
-      setBreatheY(0);
-      setBobY(0);
-      return;
-    }
-    let rafId = 0;
-    const start = performance.now();
-    const tick = (now: number) => {
-      const elapsed = (now - start) / 1000;
-      if (needBreathe) {
-        setBreatheY(Math.sin((elapsed * Math.PI * 2) / 4) * 3);
-      } else {
-        setBreatheY(0);
-      }
-      if (needBob) {
-        setBobY(Math.abs(Math.sin(elapsed * Math.PI * 4)) * -1);
-      } else {
-        setBobY(0);
-      }
-      rafId = window.requestAnimationFrame(tick);
-    };
-    rafId = window.requestAnimationFrame(tick);
-    return () => window.cancelAnimationFrame(rafId);
-  }, [hasBreatheLayers, hasBobLayers, speaking]);
+  // GPU CSS breathing/bob class replaces the old 25 FPS JS React re-render loop (0% idle CPU)
+  const containerMotionClass = hasBobLayers && speaking
+    ? 'speaking'
+    : hasBreatheLayers && !speaking
+    ? 'breathing'
+    : '';
+
+  const positionLocked = Boolean(settings.lockPosition);
 
   const handlePointerDown = (e: React.PointerEvent) => {
-    if (e.button !== 0) return;
+    if (e.button !== 0 || positionLocked) return;
     isDragging.current = true;
     setDraggingUi(true);
     startPos.current = { x: e.clientX, y: e.clientY };
@@ -220,6 +219,10 @@ const AvatarDisplay: FC = () => {
   };
 
   const handleDoubleClick = (e: React.MouseEvent) => {
+    if (positionLocked) {
+      showHud('Locked 🔒');
+      return;
+    }
     dragOffsetRef.current = { x: 0, y: 0 };
     setLocalOffset({ x: 0, y: 0 });
     if (e.ctrlKey) {
@@ -234,6 +237,7 @@ const AvatarDisplay: FC = () => {
   };
 
   const handleMouseDownAux = (e: React.MouseEvent) => {
+    if (positionLocked) return;
     // Middle-click resets position & scale
     if (e.button === 1) {
       e.preventDefault();
@@ -251,6 +255,10 @@ const AvatarDisplay: FC = () => {
   // - Shift + Wheel: Adjust opacity (10% - 100%)
   const handleWheel = (e: React.WheelEvent) => {
     e.preventDefault();
+    if (positionLocked) {
+      showHud('Locked 🔒');
+      return;
+    }
     const dir = e.deltaY < 0 ? 1 : -1;
 
     if (e.shiftKey) {
@@ -277,12 +285,12 @@ const AvatarDisplay: FC = () => {
   };
 
   useMicSpeech({
-    enabled: settings.micEnabled,
+    enabled: !isSleeping && settings.micEnabled,
     deviceId: settings.micDeviceId ?? '',
     sensitivity: settings.micSensitivity,
     noiseCompressorEnabled: settings.noiseCompressorEnabled ?? true,
     noiseRejectionStrength: settings.noiseRejectionStrength ?? 60,
-    speakingHoldMs: settings.speakingHoldMs ?? 260,
+    speakingHoldMs: settings.speakingHoldMs ?? 240,
   });
 
   const scale = useMemo(() => {
@@ -333,7 +341,7 @@ const AvatarDisplay: FC = () => {
           justifyContent: 'center',
           transform: `translate(${localOffset.x}px, ${localOffset.y}px) scale(${scale * mirrorScaleX}, ${scale})`,
           transition: draggingUi ? 'none' : 'transform 0.06s linear',
-          cursor: draggingUi ? 'grabbing' : 'grab',
+          cursor: positionLocked ? 'default' : draggingUi ? 'grabbing' : 'grab',
           touchAction: 'none',
         }}
         onPointerDown={handlePointerDown}
@@ -342,7 +350,7 @@ const AvatarDisplay: FC = () => {
         onPointerCancel={handlePointerUp}
         onDoubleClick={handleDoubleClick}
       >
-        <div className={`avatar-image-container ${speaking ? 'speaking' : ''}`}>
+        <div className={`avatar-image-container ${containerMotionClass}`}>
           {!hasImages && (
             <div style={{
               padding: '12px 16px',
@@ -358,6 +366,8 @@ const AvatarDisplay: FC = () => {
             </div>
           )}
 
+          {customEyeRigActive && <EyePairRenderer />}
+
           {layers.map((layer) => {
             let visible = true;
 
@@ -365,6 +375,11 @@ const AvatarDisplay: FC = () => {
               layer.type === 'eyes_base' &&
               Boolean(layer.hideWhenTalking || /close|cls/i.test(layer.name));
             const isOpenEyes = layer.type === 'eyes_base' && !isClosedEyes;
+
+            // Hide legacy single eye layers only when custom separate My Eyes rig is active
+            if (customEyeRigActive && (isOpenEyes || isClosedEyes)) {
+              return null;
+            }
 
             if (layer.animateOnBlink || layer.type === 'eyes_base') {
               if (isBlinking) {
@@ -386,11 +401,7 @@ const AvatarDisplay: FC = () => {
             if (!visible) return null;
 
             const tx = (layer.offsetX ?? 0) + (layer.trackEyes ? eyeOffset.x : 0);
-            const ty =
-              (layer.offsetY ?? 0) +
-              (layer.trackEyes ? eyeOffset.y : 0) +
-              (layer.breatheIdle && !speaking ? breatheY : 0) +
-              (layer.bobWhenTalking && speaking ? bobY * (layer.bobAmount ?? 3) : 0);
+            const ty = (layer.offsetY ?? 0) + (layer.trackEyes ? eyeOffset.y : 0);
             const sx = (layer.scale ?? 1) * (layer.flipX ? -1 : 1);
             const sy = (layer.scale ?? 1) * (layer.flipY ? -1 : 1);
             const rot = layer.rotation ?? 0;

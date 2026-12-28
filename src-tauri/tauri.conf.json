@@ -25,7 +25,8 @@
         "decorations": false,
         "transparent": true,
         "skipTaskbar": false,
-        "shadow": false
+        "shadow": false,
+        "additionalBrowserArgs": "--disable-background-timer-throttling --disable-backgrounding-occluded-windows"
       }
     ],
     "security": {
@@ -41,6 +42,12 @@
       "icons/128x128@2x.png",
       "icons/icon.icns",
       "icons/icon.ico"
-    ]
+    ],
+    "windows": {
+      "webviewInstallMode": {
+        "type": "downloadBootstrapper",
+        "silent": true
+      }
+    }
   }
 }

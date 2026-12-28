@@ -2,14 +2,15 @@
 // App.tsx — PNG VTuber main window
 // ============================================================
 
-import { type FC, useEffect, useCallback, useState } from 'react';
+import { type FC, useEffect, useCallback, useState, useRef } from 'react';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from './store/useAppStore';
-import { buildDefaultCharacterLayers } from './utils/compressImage';
+import { useVoiceStore } from './store/useVoiceStore';
 import AvatarDisplay from './components/AvatarDisplay/AvatarDisplay';
 import SettingsPanel from './components/Settings/SettingsPanel';
+import VoiceOverlay from './components/VoiceChat/VoiceOverlay';
 import './App.css';
 
 const appWindow = getCurrentWindow();
@@ -19,6 +20,7 @@ const App: FC = () => {
   const settingsOpen    = useAppStore((s) => s.settingsOpen);
   const isAlwaysOnTop   = useAppStore((s) => s.isAlwaysOnTop);
   const isHeadless      = useAppStore((s) => s.isHeadless);
+  const setIsSleeping   = useAppStore((s) => s.setIsSleeping);
   const settings        = useAppStore((s) => s.settings);
   const speaking        = useAppStore((s) => s.speaking);
   const trackingStatus  = useAppStore((s) => s.trackingStatus);
@@ -30,12 +32,22 @@ const App: FC = () => {
   const setIsAlwaysOnTop  = useAppStore((s) => s.setIsAlwaysOnTop);
   const setIsHeadless     = useAppStore((s) => s.setIsHeadless);
   const updateSettings    = useAppStore((s) => s.updateSettings);
+  const vcRoomRunning     = useVoiceStore((s) => s.roomRunning);
+  const settingsTab       = useAppStore((s) => s.settingsTab);
   const [isMaximized, setIsMaximized] = useState(false);
   const [micToast, setMicToast] = useState<string | null>(null);
+  const micToastTimerRef = useRef<number | undefined>(undefined);
 
   const flashMicToast = useCallback((enabled: boolean) => {
     setMicToast(enabled ? '🎙️ Mic On' : '🔇 Mic Muted');
-    window.setTimeout(() => setMicToast(null), 1100);
+    if (micToastTimerRef.current !== undefined) window.clearTimeout(micToastTimerRef.current);
+    micToastTimerRef.current = window.setTimeout(() => setMicToast(null), 1100);
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (micToastTimerRef.current !== undefined) window.clearTimeout(micToastTimerRef.current);
+    };
   }, []);
 
   // ── Track window maximize state ─────────────────────────
@@ -48,37 +60,47 @@ const App: FC = () => {
     return () => { unlisten?.(); };
   }, []);
 
-  // ── Tray events from Rust ───────────────────────────────
+  // ── Tray events from Rust (safe async cleanup prevents leaks) ──
   useEffect(() => {
-    const unlisteners = [
-      listen('tray-open-settings', () => setSettingsOpen(true)),
-      listen<string>('tray-open-tab', (event) => {
-        const tab = event.payload;
-        if (tab === 'avatar' || tab === 'character' || tab === 'camera' || tab === 'appearance' || tab === 'general') {
-          setSettingsTab(tab);
-          setSettingsOpen(true);
-        }
-      }),
-      listen('tray-toggle-always-top', () => {
-        const next = !useAppStore.getState().isAlwaysOnTop;
-        setIsAlwaysOnTop(next);
-        invoke('set_always_on_top', { value: next });
-      }),
-      listen('tray-toggle-mic-mute', () => {
-        const next = !useAppStore.getState().settings.micEnabled;
-        updateSettings({ micEnabled: next });
-        flashMicToast(next);
-      }),
-      listen<string>('tray-output-background', (event) => {
-        updateSettings({ backgroundColor: event.payload });
-      }),
-    ];
-    return () => {
-      unlisteners.forEach((p) => {
-        p.then((fn) => fn());
-      });
+    let disposed = false;
+    const unsubs: (() => void)[] = [];
+    const register = (promise: Promise<() => void>) => {
+      promise.then((fn) => {
+        if (disposed) fn();
+        else unsubs.push(fn);
+      }).catch(() => {});
     };
-  }, [setSettingsOpen, setSettingsTab, setIsAlwaysOnTop, updateSettings]);
+
+    register(listen('tray-open-settings', () => setSettingsOpen(true)));
+    register(listen<string>('tray-open-tab', (event) => {
+      const tab = event.payload;
+      if (tab === 'avatar' || tab === 'character' || tab === 'camera' || tab === 'chat' || tab === 'appearance' || tab === 'general') {
+        setSettingsTab(tab);
+        setSettingsOpen(true);
+      }
+    }));
+    register(listen('tray-toggle-always-top', () => {
+      const next = !useAppStore.getState().isAlwaysOnTop;
+      setIsAlwaysOnTop(next);
+      invoke('set_always_on_top', { value: next }).catch(() => {});
+    }));
+    register(listen('tray-toggle-mic-mute', () => {
+      const next = !useAppStore.getState().settings.micEnabled;
+      updateSettings({ micEnabled: next });
+      flashMicToast(next);
+    }));
+    register(listen<string>('tray-output-background', (event) => {
+      updateSettings({ backgroundColor: event.payload });
+    }));
+    register(listen('tray-window-shown', () => {
+      setIsSleeping(false);
+    }));
+
+    return () => {
+      disposed = true;
+      unsubs.forEach((fn) => fn());
+    };
+  }, [setSettingsOpen, setSettingsTab, setIsAlwaysOnTop, setIsSleeping, updateSettings, flashMicToast]);
 
   // ── Restore last expression on startup (BongoCat option) ─
   useEffect(() => {
@@ -86,29 +108,6 @@ const App: FC = () => {
     if (s.rememberLastExpression && s.lastExpression) {
       setExpression(s.lastExpression);
     }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // ── Auto-load default images on first launch only ────────
-  useEffect(() => {
-    const existing = useAppStore.getState().settings.characterLayers ?? [];
-    const hasSavedImages = existing.some((l) => Boolean(l.src));
-    if (hasSavedImages) return;
-
-    const loadImages = async () => {
-      try {
-        const images = await invoke<[string, string][]>('load_default_images');
-        if (images && images.length > 0) {
-          const layers = await buildDefaultCharacterLayers(images);
-          updateSettings({ characterLayers: layers });
-          console.log(`✅ Auto-loaded ${layers.length} default images from vtube/images`);
-        }
-      } catch (err) {
-        console.log('No default images found:', err);
-      }
-    };
-
-    loadImages();
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -122,10 +121,15 @@ const App: FC = () => {
       flashMicToast(next);
       return;
     }
+    if (e.ctrlKey && e.key.toLowerCase() === 'c') {
+      e.preventDefault();
+      const next = !useAppStore.getState().cameraActive;
+      setCameraActive(next);
+      return;
+    }
     const s = useAppStore.getState();
     switch (e.key.toLowerCase()) {
       case 's': setSettingsOpen(!s.settingsOpen); break;
-      case 'c': setCameraActive(!s.cameraActive); break;
       case 'r': setExpression('normal'); break;
       case 'h': setIsHeadless(!s.isHeadless); break;
       case 'escape': if (s.settingsOpen) setSettingsOpen(false); break;
@@ -152,7 +156,16 @@ const App: FC = () => {
       console.warn('[VTuber] Failed to toggle maximize:', err);
     }
   };
-  const handleHide           = () => invoke('hide_window');
+  const handleHide           = () => {
+    // Keep app running live (mic/camera/OBS Browser Source active) while hidden in tray
+    setIsSleeping(false);
+    invoke('hide_window');
+  };
+  const handleSleepToTray    = () => {
+    // Pause mic, camera, and animations (0% CPU/mic/cam) while hidden in tray
+    setIsSleeping(true);
+    invoke('hide_window');
+  };
   const handleClose          = () => invoke('exit_app');
   const handleStartDrag      = () => appWindow.startDragging();
 
@@ -188,7 +201,7 @@ const App: FC = () => {
         className="app-stage"
         style={{
           backgroundColor: settings.backgroundColor,
-          backgroundImage: settings.backgroundImage ? `url(${settings.backgroundImage})` : undefined,
+          backgroundImage: !settings.obsMode && settings.backgroundImage ? `url(${settings.backgroundImage})` : undefined,
           backgroundSize: settings.backgroundImageFit ?? 'cover',
           backgroundPosition: 'center',
           backgroundRepeat: 'no-repeat',
@@ -259,11 +272,12 @@ const App: FC = () => {
         )}
 
         <SettingsPanel />
+        <VoiceOverlay />
       </div>
 
       {/* ── Right-side attached outer gesture rail (always mounted to prevent resize jump) ── */}
       <aside
-        className={`right-dock-outside ${isHeadless ? 'dock-hidden' : ''}`}
+        className={`right-dock-outside ${isHeadless ? 'dock-hidden' : ''} ${settingsOpen ? 'dock-settings-open' : ''}`}
         id="app-titlebar"
         aria-label="Quick controls"
         aria-hidden={isHeadless}
@@ -286,7 +300,7 @@ const App: FC = () => {
                 type="button"
                 id="indicator-camera"
                 className={`dock-dot-btn status-pill ${statusClass}`}
-                title={`Camera: ${statusText} (click to toggle)`}
+                title={`Camera: ${statusText} (Ctrl+C to toggle)`}
                 onClick={() => setCameraActive(!useAppStore.getState().cameraActive)}
               >
                 <span className="status-dot" />
@@ -322,22 +336,47 @@ const App: FC = () => {
               onClick={() => setSettingsOpen(!settingsOpen)}
             >⚙️</button>
             <button
+              id="btn-voice-chat"
+              className={`dock-btn ${(settingsOpen && settingsTab === 'chat') || vcRoomRunning ? 'active' : ''}`}
+              title="Voice Chat Settings"
+              onClick={() => {
+                if (settingsOpen && settingsTab === 'chat') {
+                  setSettingsOpen(false);
+                } else {
+                  setSettingsTab('chat');
+                  setSettingsOpen(true);
+                }
+              }}
+            >💬</button>
+            <button
               id="btn-pin"
               className={`dock-btn ${isAlwaysOnTop ? 'active' : ''}`}
               title="Always on Top"
               onClick={toggleAlwaysOnTop}
             >📌</button>
             <button
+              id="btn-lock-pos"
+              className={`dock-btn ${settings.lockPosition ? 'active' : ''}`}
+              title={settings.lockPosition ? 'Unlock Position & Scale' : 'Lock Position & Scale'}
+              onClick={() => updateSettings({ lockPosition: !useAppStore.getState().settings.lockPosition })}
+            >{settings.lockPosition ? '🔒' : '🔓'}</button>
+            <button
               id="btn-headless"
               className="dock-btn"
               title="Headless mode (H)"
               onClick={() => setIsHeadless(true)}
             >⬜</button>
-            <button id="btn-hide-tray" className="dock-btn" title="Hide to tray" onClick={handleHide}>
+            <button id="btn-hide-tray" className="dock-btn" title="Hide to tray (keep working live)" onClick={handleHide}>
               <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2" />
                 <polyline points="7 11 12 16 17 11" />
                 <line x1="12" y1="16" x2="12" y2="3.5" />
+              </svg>
+            </button>
+            <button id="btn-sleep-tray" className="dock-btn" title="Pause & hide to tray (stop mic/camera)" onClick={handleSleepToTray}>
+              <svg width="10" height="10" viewBox="0 0 12 12" fill="currentColor">
+                <rect x="2.2" y="1.8" width="2.6" height="8.4" rx="0.8" />
+                <rect x="7.2" y="1.8" width="2.6" height="8.4" rx="0.8" />
               </svg>
             </button>
 

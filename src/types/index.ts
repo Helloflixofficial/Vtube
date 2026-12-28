@@ -2,6 +2,7 @@
 // types/index.ts
 // ============================================================
 
+import { DEFAULT_MY_EYES, type MyEyesSettings } from './eyes';
 export type Expression = 'normal' | 'happy' | 'happyTears' | 'disturbed';
 
 /** 
@@ -96,42 +97,17 @@ export interface CharacterPreset {
   createdAt: number;
 }
 
-// Default layer structure for a new character
+// Default bundled character layers (work identically on any PC with zero setup)
 export const DEFAULT_CHARACTER_LAYERS: CharacterLayer[] = [
-  // Background
-  { id: 'bg', name: 'Background', type: 'background', src: '', enabled: false, opacity: 100, zIndex: 0, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false },
-  
-  // Body structure
-  { id: 'body', name: 'Body', type: 'body', src: '', enabled: true, opacity: 100, zIndex: 10, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false, breatheIdle: true },
-  { id: 'neck', name: 'Neck', type: 'neck', src: '', enabled: true, opacity: 100, zIndex: 20, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false },
-  
-  // Head
-  { id: 'head', name: 'Head', type: 'head', src: '', enabled: true, opacity: 100, zIndex: 30, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false, bobWhenTalking: true, bobAmount: 3 },
-  { id: 'ears', name: 'Ears', type: 'ears', src: '', enabled: false, opacity: 100, zIndex: 31, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false },
-  
-  // Hair back layer
-  { id: 'hair_back', name: 'Hair (Back)', type: 'hair_back', src: '', enabled: true, opacity: 100, zIndex: 32, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false },
-  
-  // Facial features
-  { id: 'eyes_base', name: 'Eyes Base', type: 'eyes_base', src: '', enabled: true, opacity: 100, zIndex: 40, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false, animateOnBlink: true },
-  { id: 'eyes_pupils', name: 'Eye Pupils', type: 'eyes_pupils', src: '', enabled: true, opacity: 100, zIndex: 41, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false, trackEyes: true },
-  { id: 'eyebrows', name: 'Eyebrows', type: 'eyebrows', src: '', enabled: true, opacity: 100, zIndex: 42, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false, animateOnHappy: true },
-  { id: 'nose', name: 'Nose', type: 'nose', src: '', enabled: true, opacity: 100, zIndex: 43, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false },
-  
-  // Mouth layers (alternating)
-  { id: 'mouth_closed', name: 'Mouth (Closed)', type: 'mouth_closed', src: '', enabled: true, opacity: 100, zIndex: 44, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false, hideWhenTalking: true },
-  { id: 'mouth_open', name: 'Mouth (Open)', type: 'mouth_open', src: '', enabled: true, opacity: 100, zIndex: 45, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false, showWhenTalking: true },
-  
-  // Blush overlay
-  { id: 'blush', name: 'Blush', type: 'blush', src: '', enabled: false, opacity: 60, zIndex: 46, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false, animateOnHappy: true, blendMode: 'multiply' },
-  
-  // Hair front layer
-  { id: 'hair_front', name: 'Hair (Front)', type: 'hair_front', src: '', enabled: true, opacity: 100, zIndex: 50, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false },
-  
-  // Accessories and effects
-  { id: 'accessories', name: 'Accessories', type: 'accessories', src: '', enabled: false, opacity: 100, zIndex: 60, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false },
-  { id: 'effects', name: 'Effects', type: 'effects', src: '', enabled: false, opacity: 100, zIndex: 70, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false },
-  { id: 'overlay', name: 'Overlay', type: 'overlay', src: '', enabled: false, opacity: 100, zIndex: 80, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false },
+  { id: 'layer-0', name: 'Body',             type: 'body',         src: '/default-avatar/body.png',          enabled: true, opacity: 100, zIndex: 10, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false, breatheIdle: true },
+  { id: 'layer-1', name: 'Head Base',        type: 'head',         src: '/default-avatar/scul.webp',         enabled: true, opacity: 100, zIndex: 21, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false, bobWhenTalking: true, bobAmount: 3 },
+  { id: 'layer-6', name: 'Ears',             type: 'ears',         src: '/default-avatar/Ears.png',          enabled: true, opacity: 100, zIndex: 31, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false },
+  { id: 'layer-3', name: 'Eyes (Open)',      type: 'eyes_base',    src: '/default-avatar/opn%20eyes.webp',   enabled: true, opacity: 100, zIndex: 43, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false, animateOnBlink: true },
+  { id: 'layer-2', name: 'Eyes (Closed)',    type: 'eyes_base',    src: '/default-avatar/clsoeyes.webp',     enabled: true, opacity: 100, zIndex: 44, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false, animateOnBlink: true, hideWhenTalking: true },
+  { id: 'layer-4', name: 'Mouth (Closed)',   type: 'mouth_closed', src: '/default-avatar/Mouth.webp',        enabled: true, opacity: 100, zIndex: 48, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false, hideWhenTalking: true },
+  { id: 'layer-5', name: 'Mouth (Speaking)', type: 'mouth_open',   src: '/default-avatar/Speaking.webp',     enabled: true, opacity: 100, zIndex: 50, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false, showWhenTalking: true },
+  { id: 'layer-7', name: 'Hair',             type: 'hair_front',   src: '/default-avatar/hair.png',          enabled: true, opacity: 100, zIndex: 57, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false },
+  { id: 'layer-8', name: 'Hari part',        type: 'hair_front',   src: '/default-avatar/hari%20part.png',   enabled: true, opacity: 100, zIndex: 58, offsetX: 0, offsetY: 0, scale: 1, rotation: 0, flipX: false, flipY: false },
 ];
 
 // Legacy support
@@ -190,6 +166,9 @@ export interface AppSettings {
   idleBreathingEnabled?:  boolean;
   keyReactEnabled?:       boolean;
   keepInsideScreen?:      boolean;
+  autoSaveEnabled?:       boolean; // auto-persist every change immediately
+  lockPosition?:          boolean; // lock drag/zoom/opacity gestures
+  obsMode?:               boolean; // clean character-only OBS output
   onionSkinEnabled?:      boolean;
   avatarOffsetX:          number;
   avatarOffsetY:     number;
@@ -199,6 +178,7 @@ export interface AppSettings {
   defaultImages?:         string[]; // 5 quick-select default image slots on the left side
   avatarLayers?:          AvatarLayer[]; // ordered PNG layer list (top item = frontmost)
   characterLayers?:       CharacterLayer[]; // NEW: Advanced layered character system
+  myEyes?:                MyEyesSettings;   // Optional separate left/right eye rig
   characterPresetsData?:  CharacterPreset[]; // Saved character presets
   useAdvancedLayers?:     boolean; // Toggle between simple and advanced layer mode
   cameraMouthTrigger:     boolean;
@@ -210,7 +190,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   alwaysOnTop:       false,
   avatarScale:       1.0,
   backgroundColor:   'transparent',
-  backgroundImage:   '',
+  backgroundImage:   '/default-avatar/BG.webp',
   backgroundImageFit: 'cover',
   sensitivity: {
     mouthOpen:  0.20,   // 20% jaw open = disturbed (shock)
@@ -245,6 +225,9 @@ export const DEFAULT_SETTINGS: AppSettings = {
   idleBreathingEnabled:   true,
   keyReactEnabled:        true,
   keepInsideScreen:       true,
+  autoSaveEnabled:        true,
+  lockPosition:           false,
+  obsMode:                false,
   onionSkinEnabled:       false,
   avatarOffsetX:          0,
   avatarOffsetY:   0,
@@ -259,6 +242,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultImages: ['', '', '', '', ''],
   avatarLayers: DEFAULT_AVATAR_LAYERS,
   characterLayers: DEFAULT_CHARACTER_LAYERS,
+  myEyes: DEFAULT_MY_EYES,
   characterPresetsData: [],
   useAdvancedLayers: false, // Start with simple mode, users can enable advanced
   cameraMouthTrigger: false,

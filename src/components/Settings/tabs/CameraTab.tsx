@@ -10,6 +10,7 @@ const CameraTab: FC = () => {
   const settings       = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
   const micLevel       = useAppStore((s) => s.micLevel);
+  const micError       = useAppStore((s) => s.micError);
   const speaking       = useAppStore((s) => s.speaking);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
 
@@ -51,6 +52,24 @@ const CameraTab: FC = () => {
             <span className="toggle-slider" />
           </label>
         </div>
+
+        {micError && (
+          <div
+            role="alert"
+            style={{
+              padding: '9px 12px',
+              borderRadius: 12,
+              background: 'rgba(239, 68, 68, 0.14)',
+              border: '1px solid rgba(239, 68, 68, 0.38)',
+              color: 'var(--danger)',
+              fontSize: 11,
+              fontWeight: 600,
+              lineHeight: 1.4,
+            }}
+          >
+            ⚠️ {micError}
+          </div>
+        )}
 
         {/* Input Microphone Selector */}
         <div className="slider-row">
