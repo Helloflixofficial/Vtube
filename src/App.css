@@ -61,8 +61,8 @@
   padding: 0 8px 0 10px;
   height: 40px;
   background: var(--glass);
-  backdrop-filter: blur(32px);
-  -webkit-backdrop-filter: blur(32px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border-bottom: 1px solid var(--glass-border);
   border-radius: 14px 14px 0 0;
   cursor: grab;
@@ -265,8 +265,8 @@
   scrollbar-width: none;
   border-radius: 14px 0 0 14px;
   background: rgba(18, 20, 32, 0.56);
-  backdrop-filter: blur(18px);
-  -webkit-backdrop-filter: blur(18px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1.5px solid rgba(255, 255, 255, 0.26);
   border-right: none;
   box-shadow: -6px 8px 24px rgba(0, 0, 0, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.22);
@@ -461,7 +461,7 @@
   width: 28px; height: 28px;
   border-radius: 8px;
   background: var(--glass);
-  backdrop-filter: blur(12px);
+  backdrop-filter: none;
   border: 1px solid var(--glass-border);
   color: var(--text-muted);
   font-size: 10px;
@@ -491,8 +491,8 @@
   padding: 0 10px;
   height: 42px;
   background: var(--glass);
-  backdrop-filter: blur(24px);
-  -webkit-backdrop-filter: blur(24px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border-top: 1px solid var(--glass-border);
   border-radius: 0 0 14px 14px;
   flex-shrink: 0;
@@ -617,7 +617,7 @@
   z-index: 5;
   box-shadow: 0 6px 20px rgba(0,0,0,0.5), 0 0 0 1px rgba(255,255,255,0.1);
   transition: all var(--tx-normal);
-  backdrop-filter: blur(8px);
+  backdrop-filter: none;
 }
 
 .camera-preview:hover {
@@ -643,7 +643,7 @@
   background: rgba(0,0,0,0.6);
   padding: 2px 6px;
   border-radius: 4px;
-  backdrop-filter: blur(4px);
+  backdrop-filter: none;
 }
 
 /* ── Camera permission banner ─────────────────────────────────── */
@@ -657,8 +657,8 @@
   background: rgba(239,68,68,0.18);
   border: 1px solid rgba(239,68,68,0.4);
   border-radius: 13px;
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   z-index: 15;
   animation: slideUpFade 0.3s cubic-bezier(.22, 1, .36, 1);
   box-shadow: 0 4px 16px var(--danger-glow);
@@ -727,8 +727,8 @@
   position: absolute;
   inset: 0;
   background: var(--backdrop-bg);
-  backdrop-filter: blur(6px);
-  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   animation: fadeIn 0.18s ease;
 }
 
@@ -1903,15 +1903,11 @@ select:focus-visible {
   outline-offset: 2px;
 }
 
-/* Smooth color transitions */
-* {
-  transition-property: color, background-color, border-color, fill, stroke;
-  transition-duration: 0.15s;
-  transition-timing-function: ease;
-}
-
-button, .avatar-img, .settings-panel {
-  transition-property: all;
+/* Smooth transitions only on interactive controls (avoids repainting every avatar layer/eye node) */
+button,
+.settings-tab,
+.toggle-slider {
+  transition: color 0.14s ease, background-color 0.14s ease, border-color 0.14s ease, opacity 0.14s ease;
 }
 
 /* ── Voice Chat Glass Panel & Speaking Overlay ── */
@@ -1928,8 +1924,8 @@ button, .avatar-img, .settings-panel {
   padding: 12px;
   border-radius: 14px;
   background: rgba(20, 22, 32, 0.72);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
   border: 1px solid rgba(255, 255, 255, 0.14);
   box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
   color: #f4f4f8;
@@ -2176,9 +2172,8 @@ button, .avatar-img, .settings-panel {
   gap: 4px;
   padding: 3px 6px;
   border-radius: 999px;
-  background: rgba(15, 18, 28, 0.52);
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  backdrop-filter: blur(8px);
+  background: rgba(15, 18, 28, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   color: #f8fafc;
 }
 

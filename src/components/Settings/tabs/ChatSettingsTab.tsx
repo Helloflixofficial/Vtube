@@ -9,7 +9,7 @@
 //   6. Network (Port, STUN/TURN, cloudflared tunnel)
 // ============================================================
 
-import { type FC, useEffect, useRef, useState } from 'react';
+import { type FC, useRef, useState } from 'react';
 import { useVoiceStore } from '../../../store/useVoiceStore';
 import { compressImageFile } from '../../../utils/compressImage';
 import {
@@ -20,9 +20,6 @@ import {
   setPeerVolume,
   mutePeerAsHost,
   kickPeerAsHost,
-  refreshTunnelStatus,
-  startVoiceTunnel,
-  stopVoiceTunnel,
 } from '../../../hooks/useVoiceChat';
 
 const ChatSettingsTab: FC = () => {
@@ -30,8 +27,6 @@ const ChatSettingsTab: FC = () => {
   const update = useVoiceStore((s) => s.updateVcSettings);
   const roomRunning = useVoiceStore((s) => s.roomRunning);
   const localUrl = useVoiceStore((s) => s.localUrl);
-  const tunnelRunning = useVoiceStore((s) => s.tunnelRunning);
-  const tunnelInstalled = useVoiceStore((s) => s.tunnelInstalled);
   const tunnelUrl = useVoiceStore((s) => s.tunnelUrl);
   const myMuted = useVoiceStore((s) => s.myMuted);
   const myDeafened = useVoiceStore((s) => s.myDeafened);
@@ -43,10 +38,6 @@ const ChatSettingsTab: FC = () => {
   const [password, setPassword] = useState('');
   const [copied, setCopied] = useState(false);
   const [msg, setMsg] = useState<string | null>(null);
-
-  useEffect(() => {
-    refreshTunnelStatus();
-  }, []);
 
   const guests = peers.filter((p) => !p.isHost);
   const shareUrl = tunnelUrl || localUrl;
@@ -121,15 +112,6 @@ const ChatSettingsTab: FC = () => {
             </div>
 
             <div className="vc-btn-row">
-              {!tunnelRunning ? (
-                <button type="button" className="btn-layer-mini" onClick={startVoiceTunnel}>
-                  {tunnelInstalled ? '🌐 Public HTTPS Link' : '🌐 Enable Tunnel'}
-                </button>
-              ) : (
-                <button type="button" className="btn-layer-mini" onClick={stopVoiceTunnel}>
-                  {tunnelUrl ? 'Stop Tunnel' : 'Starting tunnel…'}
-                </button>
-              )}
               <button
                 type="button"
                 className="btn-layer-mini"
@@ -307,11 +289,22 @@ const ChatSettingsTab: FC = () => {
 
       {/* ── Network & Tunnel ── */}
       <div className="settings-section">
-        <div className="settings-section-title">Network (STUN / TURN &amp; Tunnel)</div>
+        <div className="settings-section-title">Cloudflare Worker (Permanent URL)</div>
         <div className="slider-row">
-          <span className="slider-label">Local Server Port</span>
-          <input type="number" className="layer-text-input" min={1024} max={65535} value={vc.port} onChange={(e) => update({ port: Number(e.target.value) || 4790 })} />
+          <span className="slider-label">Worker HTTPS URL (leave blank for local mode)</span>
+          <input
+            type="text"
+            className="layer-text-input"
+            value={vc.workerUrl ?? ''}
+            onChange={(e) => update({ workerUrl: e.target.value })}
+            placeholder="https://vtube-vc.your-name.workers.dev"
+          />
+          <span className="settings-row-desc">When set, rooms run on Cloudflare — no cloudflared.exe or laptop server needed.</span>
         </div>
+      </div>
+
+      <div className="settings-section">
+        <div className="settings-section-title">STUN / TURN Servers</div>
         <div className="slider-row">
           <span className="slider-label">STUN Server</span>
           <input type="text" className="layer-text-input" value={vc.stunUrl} onChange={(e) => update({ stunUrl: e.target.value })} placeholder="stun:stun.l.google.com:19302" />
@@ -322,27 +315,6 @@ const ChatSettingsTab: FC = () => {
           <input type="text" className="layer-text-input" value={vc.turnUsername} onChange={(e) => update({ turnUsername: e.target.value })} placeholder="TURN username" />
           <input type="password" className="layer-text-input" value={vc.turnCredential} onChange={(e) => update({ turnCredential: e.target.value })} placeholder="TURN password" />
         </div>
-        <div className="settings-row">
-          <div className="settings-row-label">
-            <span className="settings-row-title">Auto-start HTTPS Tunnel</span>
-            <span className="settings-row-desc">Runs cloudflared when room starts</span>
-          </div>
-          <label className="toggle-switch"><input type="checkbox" checked={vc.autoStartTunnel} onChange={(e) => update({ autoStartTunnel: e.target.checked })} /><span className="toggle-slider" /></label>
-        </div>
-        <div className="vc-btn-row">
-          <button type="button" className="btn-layer-mini" onClick={refreshTunnelStatus}>
-            {tunnelInstalled ? '✓ cloudflared Ready' : 'Check cloudflared'}
-          </button>
-          {roomRunning && (
-            <button type="button" className="btn-layer-mini" onClick={tunnelRunning ? stopVoiceTunnel : startVoiceTunnel}>
-              {tunnelRunning ? 'Stop Tunnel' : 'Start Tunnel'}
-            </button>
-          )}
-        </div>
-        {tunnelUrl && <div className="vc-hint">Public link: <code>{tunnelUrl}</code></div>}
-        {!tunnelInstalled && (
-          <div className="vc-hint">Install tunnel: <code>winget install --id Cloudflare.cloudflared</code></div>
-        )}
       </div>
     </div>
   );

@@ -6,12 +6,8 @@ mod commands;
 mod platform;
 mod profiles;
 mod state;
-mod tunnel;
-mod voice_chat;
 
 use state::AppState;
-use tunnel::TunnelManager;
-use voice_chat::VoiceChatManager;
 use std::sync::Arc;
 use tauri::{
     menu::{MenuBuilder, MenuItemBuilder, PredefinedMenuItem, SubmenuBuilder},
@@ -22,13 +18,9 @@ use tauri::{
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app_state = Arc::new(AppState::default());
-    let voice_chat = Arc::new(VoiceChatManager::default());
-    let tunnel = Arc::new(TunnelManager::default());
 
     tauri::Builder::default()
         .manage(app_state)
-        .manage(voice_chat)
-        .manage(tunnel)
         .invoke_handler(tauri::generate_handler![
             // Existing commands (preserved unchanged)
             commands::get_settings,
@@ -47,13 +39,6 @@ pub fn run() {
             commands::list_profiles,
             // Optimized image storage
             commands::save_image,
-            // Voice Chat signaling server
-            commands::voice_start_room,
-            commands::voice_stop_room,
-            commands::voice_status,
-            commands::voice_start_tunnel,
-            commands::voice_stop_tunnel,
-            commands::voice_tunnel_status,
         ])
         .setup(|app| {
             if cfg!(debug_assertions) {
@@ -268,23 +253,23 @@ pub fn run() {
                 std::thread::spawn(move || {
                     use std::mem::zeroed;
                     #[repr(C)]
-                    struct POINT {
+                    struct Point {
                         x: i32,
                         y: i32,
                     }
                     #[repr(C)]
-                    struct MSG {
+                    struct Msg {
                         hwnd: isize,
                         message: u32,
                         w_param: usize,
                         l_param: isize,
                         time: u32,
-                        pt: POINT,
+                        pt: Point,
                     }
                     extern "system" {
                         fn RegisterHotKey(h_wnd: isize, id: i32, fs_modifiers: u32, vk: u32) -> i32;
                         fn UnregisterHotKey(h_wnd: isize, id: i32) -> i32;
-                        fn GetMessageW(lp_msg: *mut MSG, h_wnd: isize, w_msg_filter_min: u32, w_msg_filter_max: u32) -> i32;
+                        fn GetMessageW(lp_msg: *mut Msg, h_wnd: isize, w_msg_filter_min: u32, w_msg_filter_max: u32) -> i32;
                     }
                     const MOD_CONTROL: u32 = 0x0002;
                     const MOD_NOREPEAT: u32 = 0x4000;
@@ -294,7 +279,7 @@ pub fn run() {
 
                     unsafe {
                         if RegisterHotKey(0, HOTKEY_ID, MOD_CONTROL | MOD_NOREPEAT, VK_M) != 0 {
-                            let mut msg: MSG = zeroed();
+                            let mut msg: Msg = zeroed();
                             while GetMessageW(&mut msg, 0, 0, 0) > 0 {
                                 if msg.message == WM_HOTKEY && msg.w_param == HOTKEY_ID as usize {
                                     if let Some(win) = app_handle.get_webview_window("main") {

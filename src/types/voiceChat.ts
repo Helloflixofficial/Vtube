@@ -20,6 +20,7 @@ export interface VoiceChatSettings {
   overlayScale: number;      // 0.65 - 1.6
   overlayMinimized: boolean;
   autoStartTunnel: boolean;
+  workerUrl: string;         // Optional permanent Cloudflare Worker HTTPS URL
 }
 
 export const DEFAULT_VOICE_SETTINGS: VoiceChatSettings = {
@@ -40,4 +41,5 @@ export const DEFAULT_VOICE_SETTINGS: VoiceChatSettings = {
   overlayScale: 1,
   overlayMinimized: false,
   autoStartTunnel: false,
+  workerUrl: 'https://vtube-vc-worker.shboby71.workers.dev',
 };

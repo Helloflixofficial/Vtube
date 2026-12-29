@@ -8,8 +8,6 @@ use tauri::{AppHandle, Manager, State};
 use crate::platform::{self, PlatformCapabilities};
 use crate::profiles;
 use crate::state::{AppState, Settings};
-use crate::tunnel::{TunnelManager, TunnelStatus};
-use crate::voice_chat::{IceConfig, VoiceChatManager, VoiceRoomStatus};
 
 // ─── Settings ────────────────────────────────────────────
 
@@ -118,50 +116,6 @@ pub fn load_profile(name: String) -> Result<Settings, String> {
 #[tauri::command]
 pub fn list_profiles() -> Result<Vec<String>, String> {
     profiles::list_profiles()
-}
-
-// ─── Voice Chat Signaling Server ─────────────────────────
-
-#[tauri::command]
-pub async fn voice_start_room(
-    password: String,
-    ice: IceConfig,
-    port: u16,
-    vc: State<'_, Arc<VoiceChatManager>>,
-) -> Result<VoiceRoomStatus, String> {
-    vc.start_room(password, ice, port).await
-}
-
-#[tauri::command]
-pub fn voice_stop_room(
-    vc: State<'_, Arc<VoiceChatManager>>,
-    tunnel: State<'_, Arc<TunnelManager>>,
-) -> VoiceRoomStatus {
-    tunnel.stop();
-    vc.stop_room()
-}
-
-#[tauri::command]
-pub fn voice_status(vc: State<'_, Arc<VoiceChatManager>>) -> VoiceRoomStatus {
-    vc.status()
-}
-
-#[tauri::command]
-pub fn voice_start_tunnel(
-    port: u16,
-    tunnel: State<'_, Arc<TunnelManager>>,
-) -> Result<TunnelStatus, String> {
-    tunnel.start(port)
-}
-
-#[tauri::command]
-pub fn voice_stop_tunnel(tunnel: State<'_, Arc<TunnelManager>>) -> TunnelStatus {
-    tunnel.stop()
-}
-
-#[tauri::command]
-pub fn voice_tunnel_status(tunnel: State<'_, Arc<TunnelManager>>) -> TunnelStatus {
-    tunnel.status()
 }
 
 // ─── Optimized Image Storage (RAM-Efficient) ────────────

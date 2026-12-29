@@ -6,7 +6,6 @@
 //   - Full cleanup on End Room or unmount (zero leaks)
 // ============================================================
 
-import { invoke } from '@tauri-apps/api/core';
 import { useVoiceStore, type VoicePeer } from '../store/useVoiceStore';
 
 interface PeerConn {
@@ -18,30 +17,13 @@ interface PeerConn {
   pendingIce: RTCIceCandidateInit[];
 }
 
-interface RoomStatusResp {
-  running: boolean;
-  port: number;
-  localUrl: string;
-  peerCount: number;
-  maxPeers: number;
-  hostToken: string;
-}
-
-interface TunnelStatusResp {
-  installed: boolean;
-  running: boolean;
-  url: string;
-  error: string;
-}
-
-// Singleton runtime handles so VoiceChatPanel, ChatSettingsTab & VoiceOverlay stay in sync
+// Singleton runtime handles so ChatSettingsTab & VoiceOverlay stay in sync
 let ws: WebSocket | null = null;
 let localStream: MediaStream | null = null;
 let audioCtx: AudioContext | null = null;
 let localAnalyser: AnalyserNode | null = null;
 let localData: Uint8Array<ArrayBuffer> | null = null;
 let speakInterval: number | undefined;
-let tunnelPoll: number | undefined;
 const peerConns = new Map<string, PeerConn>();
 
 function tuneOpusSdp(sdp: string, kbps: number): string {
@@ -241,29 +223,27 @@ function createHostPeer(info: { id: string; name: string; avatar: string; isHost
 function startSpeakingTimer() {
   if (speakInterval !== undefined) window.clearInterval(speakInterval);
   speakInterval = window.setInterval(() => {
+    if (document.hidden) return;
     const store = useVoiceStore.getState();
     const th = store.vcSettings.speakingThreshold;
 
     const myNow = !store.myMuted && rmsOf(localAnalyser, localData) > th;
     if (myNow !== store.mySpeaking) store.setMySpeaking(myNow);
 
+    if (peerConns.size === 0) return;
     for (const [id, conn] of peerConns) {
       const peer = store.peers.find((p) => p.id === id);
       if (!peer) continue;
       const now = !peer.muted && rmsOf(conn.analyser, conn.data) > th;
       if (now !== peer.speaking) store.patchPeer(id, { speaking: now });
     }
-  }, 66); // ~15 Hz
+  }, 80); // ~12.5 Hz — crisp speaking glow with lower CPU overhead
 }
 
 function cleanupClient() {
   if (speakInterval !== undefined) {
     window.clearInterval(speakInterval);
     speakInterval = undefined;
-  }
-  if (tunnelPoll !== undefined) {
-    window.clearInterval(tunnelPoll);
-    tunnelPoll = undefined;
   }
   for (const id of [...peerConns.keys()]) closePeer(id);
   if (localStream) {
@@ -285,22 +265,48 @@ function cleanupClient() {
   }
 }
 
+let activeWorkerUrl: string | null = null;
+let activeHostToken = '';
+
+function normalizeWorkerUrl(raw: string): string {
+  const s = (raw || '').trim().replace(/\/+$/, '');
+  if (!s) return '';
+  if (/^https:\/\//i.test(s) || /^http:\/\/127\.0\.0\.1|^http:\/\/localhost/i.test(s)) return s;
+  return `https://${s}`;
+}
+
 export async function startVoiceRoom(password: string): Promise<void> {
   const store = useVoiceStore.getState();
   const s = store.vcSettings;
   store.setRoomInfo({ error: null });
 
+  const workerBase = normalizeWorkerUrl(s.workerUrl) || 'https://vtube-vc-worker.shboby71.workers.dev';
+
   try {
-    const status = await invoke<RoomStatusResp>('voice_start_room', {
-      password,
-      ice: {
-        stunUrl: s.stunUrl,
-        turnUrl: s.turnUrl,
-        turnUsername: s.turnUsername,
-        turnCredential: s.turnCredential,
-      },
-      port: s.port || 4790,
+    // Cloud mode: permanent Cloudflare Worker + Durable Object (no local server, no cloudflared!)
+    const resp = await fetch(`${workerBase}/api/room/start`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        password,
+        ice: {
+          stunUrl: s.stunUrl,
+          turnUrl: s.turnUrl,
+          turnUsername: s.turnUsername,
+          turnCredential: s.turnCredential,
+        },
+      }),
     });
+    const data = (await resp.json().catch(() => ({}))) as { hostToken?: string; error?: string };
+    if (!resp.ok || !data.hostToken) {
+      throw new Error(data.error || `Cloudflare Worker returned HTTP ${resp.status}`);
+    }
+    activeWorkerUrl = workerBase;
+    activeHostToken = data.hostToken;
+    const hostToken = data.hostToken;
+    const shareUrl = workerBase;
+    const roomPort = s.port || 4790;
+    const wsUrl = workerBase.replace(/^http/i, 'ws') + '/ws';
 
     // Acquire host microphone
     try {
@@ -325,23 +331,32 @@ export async function startVoiceRoom(password: string): Promise<void> {
         };
       });
     } catch {
-      await invoke('voice_stop_room').catch(() => {});
+      if (activeWorkerUrl) {
+        await fetch(`${activeWorkerUrl}/api/room/stop`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ hostToken: activeHostToken }),
+        }).catch(() => {});
+        activeWorkerUrl = null;
+      }
       store.setRoomInfo({ error: 'Microphone access failed. Allow mic access in Windows Settings and try again.' });
       return;
     }
 
     store.setRoomInfo({
       roomRunning: true,
-      port: status.port,
-      localUrl: status.localUrl,
-      hostToken: status.hostToken,
+      port: roomPort,
+      localUrl: shareUrl,
+      tunnelUrl: workerBase ? shareUrl : '',
+      tunnelRunning: false,
+      hostToken,
     });
 
-    ws = new WebSocket(`ws://127.0.0.1:${status.port}/ws`);
+    ws = new WebSocket(wsUrl);
     ws.onopen = () => {
       send({
         type: 'join',
-        hostToken: status.hostToken,
+        hostToken,
         name: s.displayName || 'Host',
         avatar: s.avatar || '',
       });
@@ -405,9 +420,6 @@ export async function startVoiceRoom(password: string): Promise<void> {
       }
     };
 
-    if (s.autoStartTunnel) {
-      startVoiceTunnel().catch(() => {});
-    }
   } catch (err) {
     cleanupClient();
     store.setRoomInfo({ error: err instanceof Error ? err.message : String(err) });
@@ -417,7 +429,17 @@ export async function startVoiceRoom(password: string): Promise<void> {
 export async function stopVoiceRoom(): Promise<void> {
   syncWebVcRoom(false);
   cleanupClient();
-  await invoke('voice_stop_room').catch(() => {});
+  if (activeWorkerUrl) {
+    const url = activeWorkerUrl;
+    const tok = activeHostToken;
+    activeWorkerUrl = null;
+    activeHostToken = '';
+    await fetch(`${url}/api/room/stop`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ hostToken: tok }),
+    }).catch(() => {});
+  }
   useVoiceStore.getState().resetCall();
 }
 
@@ -449,56 +471,7 @@ export function kickPeerAsHost(id: string): void {
   send({ type: 'kick', to: id });
 }
 
-export async function refreshTunnelStatus(): Promise<void> {
-  try {
-    const st = await invoke<TunnelStatusResp>('voice_tunnel_status');
-    useVoiceStore.getState().setRoomInfo({
-      tunnelInstalled: st.installed,
-      tunnelRunning: st.running,
-      tunnelUrl: st.url,
-    });
-  } catch {}
-}
-
-export async function startVoiceTunnel(): Promise<void> {
-  const store = useVoiceStore.getState();
-  if (!store.roomRunning) {
-    store.setRoomInfo({ error: 'Start a Voice Chat room first.' });
-    return;
-  }
-  try {
-    const st = await invoke<TunnelStatusResp>('voice_start_tunnel', { port: store.port });
-    store.setRoomInfo({ tunnelInstalled: st.installed, tunnelRunning: st.running, tunnelUrl: st.url, error: null });
-    if (tunnelPoll !== undefined) window.clearInterval(tunnelPoll);
-    tunnelPoll = window.setInterval(async () => {
-      try {
-        const cur = await invoke<TunnelStatusResp>('voice_tunnel_status');
-        useVoiceStore.getState().setRoomInfo({
-          tunnelInstalled: cur.installed,
-          tunnelRunning: cur.running,
-          tunnelUrl: cur.url,
-        });
-        if (cur.url || !cur.running) {
-          if (cur.url) syncWebVcRoom(true);
-          if (tunnelPoll !== undefined) {
-            window.clearInterval(tunnelPoll);
-            tunnelPoll = undefined;
-          }
-        }
-      } catch {}
-    }, 800);
-  } catch (err) {
-    store.setRoomInfo({ error: err instanceof Error ? err.message : String(err) });
-  }
-}
-
-export async function stopVoiceTunnel(): Promise<void> {
-  if (tunnelPoll !== undefined) {
-    window.clearInterval(tunnelPoll);
-    tunnelPoll = undefined;
-  }
-  try {
-    const st = await invoke<TunnelStatusResp>('voice_stop_tunnel');
-    useVoiceStore.getState().setRoomInfo({ tunnelInstalled: st.installed, tunnelRunning: false, tunnelUrl: '' });
-  } catch {}
-}
+// Local tunnel removed — Cloudflare Worker provides a permanent HTTPS URL directly.
+export async function refreshTunnelStatus(): Promise<void> {}
+export async function startVoiceTunnel(): Promise<void> {}
+export async function stopVoiceTunnel(): Promise<void> {}
