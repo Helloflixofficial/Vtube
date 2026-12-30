@@ -162,12 +162,15 @@ export function useCameraBlink({
           }
         }
 
-        const gxL = outL - inL;
-        const gyL = downL - upL;
-        const gxR = inR - outR;
-        const gyR = downR - upR;
-        // Throttle Zustand updates to avoid churning React when values barely move
-        const sig = `${Math.round(left * 25)}|${Math.round(right * 25)}|${Math.round(gxL * 20)}|${Math.round(gyL * 20)}|${Math.round(gxR * 20)}|${Math.round(gyR * 20)}|${Math.round(wideL * 20)}|${Math.round(squintL * 20)}`;
+        const eyesMoveOn = Boolean(useAppStore.getState().settings.eyesMovementsEnabled);
+        const gxL = eyesMoveOn ? outL - inL : 0;
+        const gyL = eyesMoveOn ? downL - upL : 0;
+        const gxR = eyesMoveOn ? inR - outR : 0;
+        const gyR = eyesMoveOn ? downR - upR : 0;
+        // Throttle Zustand updates: when Eyes Movements is OFF, only emit on real blink/expression changes!
+        const sig = eyesMoveOn
+          ? `${Math.round(left * 20)}|${Math.round(right * 20)}|${Math.round(gxL * 14)}|${Math.round(gyL * 14)}|${Math.round(gxR * 14)}|${Math.round(gyR * 14)}`
+          : `${Math.round(left * 10)}|${Math.round(right * 10)}`;
         if (sig !== lastEmitSignature) {
           lastEmitSignature = sig;
           setLiveEyeMetrics({

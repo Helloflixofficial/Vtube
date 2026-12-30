@@ -47,6 +47,18 @@ const AvatarDisplay: FC = () => {
   const speaking = useAppStore((s) => s.speaking);
   const cameraActive = useAppStore((s) => s.cameraActive);
   const faceDetected = useAppStore((s) => s.faceDetected);
+  const eyesMovementsOn = Boolean(useAppStore((s) => s.settings.eyesMovementsEnabled));
+  // Only subscribe to live gaze updates when Eyes Movements is explicitly ON (0 extra re-renders when OFF!)
+  const liveGazeX = useAppStore((s) =>
+    s.settings.eyesMovementsEnabled && s.cameraActive && s.faceDetected
+      ? Math.round(((s.liveEyeMetrics.gazeLeftX + s.liveEyeMetrics.gazeRightX) * 0.5) * 9)
+      : 0
+  );
+  const liveGazeY = useAppStore((s) =>
+    s.settings.eyesMovementsEnabled && s.cameraActive && s.faceDetected
+      ? Math.round(((s.liveEyeMetrics.gazeLeftY + s.liveEyeMetrics.gazeRightY) * 0.5) * 6)
+      : 0
+  );
   const isSleeping = useAppStore((s) => s.isSleeping);
   const settings = useAppStore((s) => s.settings);
   const updateSettings = useAppStore((s) => s.updateSettings);
@@ -400,8 +412,21 @@ const AvatarDisplay: FC = () => {
 
             if (!visible) return null;
 
-            const tx = (layer.offsetX ?? 0) + (layer.trackEyes ? eyeOffset.x : 0);
-            const ty = (layer.offsetY ?? 0) + (layer.trackEyes ? eyeOffset.y : 0);
+            const applyGaze = eyesMovementsOn && (isOpenEyes || isClosedEyes);
+            const tx =
+              (layer.offsetX ?? 0) +
+              (applyGaze && cameraActive && faceDetected
+                ? liveGazeX
+                : layer.trackEyes
+                ? eyeOffset.x
+                : 0);
+            const ty =
+              (layer.offsetY ?? 0) +
+              (applyGaze && cameraActive && faceDetected
+                ? liveGazeY
+                : layer.trackEyes
+                ? eyeOffset.y
+                : 0);
             const sx = (layer.scale ?? 1) * (layer.flipX ? -1 : 1);
             const sy = (layer.scale ?? 1) * (layer.flipY ? -1 : 1);
             const rot = layer.rotation ?? 0;

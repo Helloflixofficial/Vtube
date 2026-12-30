@@ -8,6 +8,7 @@ import { listen } from '@tauri-apps/api/event';
 import { invoke } from '@tauri-apps/api/core';
 import { useAppStore } from './store/useAppStore';
 import { useVoiceStore } from './store/useVoiceStore';
+import { toggleHostMute } from './hooks/useVoiceChat';
 import AvatarDisplay from './components/AvatarDisplay/AvatarDisplay';
 import SettingsPanel from './components/Settings/SettingsPanel';
 import VoiceOverlay from './components/VoiceChat/VoiceOverlay';
@@ -33,6 +34,8 @@ const App: FC = () => {
   const setIsHeadless     = useAppStore((s) => s.setIsHeadless);
   const updateSettings    = useAppStore((s) => s.updateSettings);
   const vcRoomRunning     = useVoiceStore((s) => s.roomRunning);
+  const vcMyMuted         = useVoiceStore((s) => s.myMuted);
+  const vcMySpeaking      = useVoiceStore((s) => s.mySpeaking);
   const settingsTab       = useAppStore((s) => s.settingsTab);
   const [isMaximized, setIsMaximized] = useState(false);
   const [micToast, setMicToast] = useState<string | null>(null);
@@ -348,6 +351,35 @@ const App: FC = () => {
                 }
               }}
             >💬</button>
+            {vcRoomRunning && (
+              <button
+                id="btn-vc-mic"
+                className={`dock-btn ${vcMyMuted ? '' : vcMySpeaking ? 'active' : ''}`}
+                title={vcMyMuted ? 'Unmute Voice Room Mic' : 'Mute Voice Room Mic'}
+                style={{
+                  color: vcMyMuted ? '#f87171' : vcMySpeaking ? '#4ade80' : undefined,
+                  borderColor: vcMyMuted ? 'rgba(248, 113, 113, 0.55)' : undefined,
+                }}
+                onClick={toggleHostMute}
+              >
+                {vcMyMuted ? (
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                    <line x1="1" y1="1" x2="23" y2="23" />
+                    <path d="M9 9v3a3 3 0 0 0 5.12 2.12M15 9.34V4a3 3 0 0 0-5.94-.6" />
+                    <path d="M17 16.95A7 7 0 0 1 5 12v-2m14 0v2a7 7 0 0 1-.11 1.23" />
+                    <line x1="12" y1="19" x2="12" y2="23" />
+                    <line x1="8" y1="23" x2="16" y2="23" />
+                  </svg>
+                ) : (
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round">
+                    <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z" />
+                    <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                    <line x1="12" y1="19" x2="12" y2="23" />
+                    <line x1="8" y1="23" x2="16" y2="23" />
+                  </svg>
+                )}
+              </button>
+            )}
             <button
               id="btn-pin"
               className={`dock-btn ${isAlwaysOnTop ? 'active' : ''}`}

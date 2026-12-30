@@ -12,6 +12,7 @@ export interface VoicePeer {
   isHost: boolean;
   muted: boolean;
   speaking: boolean;
+  reconnecting?: boolean;
   volume: number; // 0 - 150 (%)
 }
 

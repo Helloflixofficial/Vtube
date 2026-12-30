@@ -182,6 +182,7 @@ export interface AppSettings {
   characterPresetsData?:  CharacterPreset[]; // Saved character presets
   useAdvancedLayers?:     boolean; // Toggle between simple and advanced layer mode
   cameraMouthTrigger:     boolean;
+  eyesMovementsEnabled?:  boolean; // OFF by default for lower CPU
 }
 
 export const DEFAULT_SETTINGS: AppSettings = {
@@ -246,6 +247,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   characterPresetsData: [],
   useAdvancedLayers: false, // Start with simple mode, users can enable advanced
   cameraMouthTrigger: false,
+  eyesMovementsEnabled: false,
 };
 
 export const EXPRESSION_META: Record<Expression, { label: string; emoji: string; imagePath: string }> = {

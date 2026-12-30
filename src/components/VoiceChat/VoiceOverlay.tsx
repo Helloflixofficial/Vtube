@@ -163,7 +163,13 @@ const VoiceOverlay: FC = () => {
                     <span className="vc-ov-initial">{(p.name[0] || '?').toUpperCase()}</span>
                   )}
 
-                  {p.muted && (
+                  {p.reconnecting && (
+                    <span className="vc-ov-loading" title="Poor internet — reconnecting…">
+                      <span className="vc-ov-spinner" />
+                    </span>
+                  )}
+
+                  {p.muted && !p.reconnecting && (
                     <span className="vc-ov-muted-badge" title="Muted">🔇</span>
                   )}
 

@@ -54,6 +54,7 @@ export function useMicSpeech({
     }
 
     let aborted = false;
+    let initTimer: number | undefined;
 
     async function initAudio() {
       if (!navigator.mediaDevices?.getUserMedia) {
@@ -63,6 +64,14 @@ export function useMicSpeech({
 
       try {
         setMicError(null);
+
+        // Give Windows WASAPI / Bluetooth Hands-Free a moment to release the previous stream
+        if (deviceId) {
+          await new Promise((r) => {
+            initTimer = window.setTimeout(r, 140);
+          });
+          if (aborted) return;
+        }
 
         const audioConstraints: MediaTrackConstraints = {
           echoCancellation: true,
@@ -75,11 +84,17 @@ export function useMicSpeech({
         try {
           stream = await navigator.mediaDevices.getUserMedia({ audio: audioConstraints });
         } catch (primaryErr) {
-          // If a specific selected mic was unplugged, fall back cleanly to system default
           if (deviceId) {
-            stream = await navigator.mediaDevices.getUserMedia({
-              audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-            });
+            // Try selected Bluetooth/USB mic without strict DSP constraints first
+            try {
+              stream = await navigator.mediaDevices.getUserMedia({
+                audio: { deviceId: { exact: deviceId } },
+              });
+            } catch {
+              stream = await navigator.mediaDevices.getUserMedia({
+                audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+              });
+            }
           } else {
             throw primaryErr;
           }
@@ -172,9 +187,9 @@ export function useMicSpeech({
           }
         };
 
-        // 60 ms (~16 fps) keeps lip-sync snappy at half the CPU cost, even when covered.
+        // 75 ms (~13 fps) keeps lip-sync snappy at lower CPU cost, even when covered.
         tick();
-        rafRef.current = window.setInterval(tick, 60);
+        rafRef.current = window.setInterval(tick, 75);
       } catch (err) {
         if (aborted) return;
         const message = formatMicError(err);
@@ -189,6 +204,7 @@ export function useMicSpeech({
 
     return () => {
       aborted = true;
+      if (initTimer !== undefined) window.clearTimeout(initTimer);
       window.clearInterval(rafRef.current);
       if (audioContextRef.current) {
         audioContextRef.current.close().catch(() => {});

@@ -185,6 +185,26 @@ const CameraTab: FC = () => {
           </div>
         </div>
       </div>
+
+      {/* Optional Eye Movements (OFF by default to save CPU) */}
+      <div className="settings-section">
+        <div className="settings-section-title">Eyes Movements</div>
+        <div className="settings-row">
+          <div className="settings-row-label">
+            <span className="settings-row-title">Eyes Movements</span>
+            <span className="settings-row-desc">Follow your eyeballs with camera (off saves CPU)</span>
+          </div>
+          <label className="toggle-switch">
+            <input
+              id="chk-eyes-movements"
+              type="checkbox"
+              checked={Boolean(settings.eyesMovementsEnabled)}
+              onChange={(e) => updateSettings({ eyesMovementsEnabled: e.target.checked })}
+            />
+            <span className="toggle-slider" />
+          </label>
+        </div>
+      </div>
     </div>
   );
 };

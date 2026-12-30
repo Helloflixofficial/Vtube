@@ -7,6 +7,7 @@
 // ============================================================
 
 import { useVoiceStore, type VoicePeer } from '../store/useVoiceStore';
+import { useAppStore } from '../store/useAppStore';
 
 interface PeerConn {
   pc: RTCPeerConnection;
@@ -69,35 +70,33 @@ function ensureAudioCtx(): AudioContext {
     const Ctx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     audioCtx = new Ctx();
   }
-  if (audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  if (audioCtx.state === 'suspended') {
+    audioCtx.resume().catch(() => {});
+  }
   return audioCtx;
 }
 
-// Optional sync to local web-vc database portal (http://127.0.0.1:4800)
-const WEB_VC_API = 'http://127.0.0.1:4800/api';
-
-function syncWebVcRoom(isActive: boolean) {
-  const store = useVoiceStore.getState();
-  fetch(`${WEB_VC_API}/rooms/sync`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      id: 'default',
-      hostName: store.vcSettings.displayName || 'Host',
-      tunnelUrl: store.tunnelUrl || '',
-      isActive,
-      peerCount: store.peers.length,
-    }),
-  }).catch(() => {});
+// Unlock audio output on ANY pointer/key interaction inside the host window
+if (typeof window !== 'undefined') {
+  const unlock = () => {
+    if (audioCtx && audioCtx.state === 'suspended') {
+      audioCtx.resume().catch(() => {});
+    }
+    for (const [id, conn] of peerConns) {
+      if (conn.audio.srcObject && conn.audio.paused && !conn.audio.muted) {
+        conn.audio.play().catch(() => {});
+      }
+      applyPeerVolume(id);
+    }
+  };
+  window.addEventListener('pointerdown', unlock, { passive: true });
+  window.addEventListener('keydown', unlock, { passive: true });
 }
 
-function syncWebVcProfile(p: { id: string; name: string; avatar: string; tileColor?: string }) {
-  fetch(`${WEB_VC_API}/profiles`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(p),
-  }).catch(() => {});
-}
+// Optional sync to local web-vc database portal is disabled when unused to avoid
+// failed localhost fetches & console noise on low-end machines.
+function syncWebVcRoom(_isActive: boolean) {}
+function syncWebVcProfile(_p: { id: string; name: string; avatar: string; tileColor?: string }) {}
 
 function applyPeerVolume(id: string) {
   const store = useVoiceStore.getState();
@@ -105,10 +104,18 @@ function applyPeerVolume(id: string) {
   const peer = store.peers.find((p) => p.id === id);
   if (!conn) return;
   const vol = store.myDeafened ? 0 : (peer ? peer.volume : 100) / 100;
-  if (conn.gain) {
+  // Use AudioContext GainNode as the primary output when running (supports 0-150% boost);
+  // keep DOM <audio> active as fallback if AudioContext is suspended/unavailable.
+  if (conn.gain && audioCtx && audioCtx.state === 'running') {
+    conn.audio.muted = true;
     conn.gain.gain.value = vol;
   } else {
+    if (conn.gain) conn.gain.gain.value = 0;
+    conn.audio.muted = store.myDeafened || vol <= 0;
     conn.audio.volume = Math.min(1, Math.max(0, vol));
+    if (conn.audio.srcObject && conn.audio.paused && !conn.audio.muted) {
+      conn.audio.play().catch(() => {});
+    }
   }
 }
 
@@ -182,23 +189,33 @@ function createHostPeer(info: { id: string; name: string; avatar: string; isHost
     if (ev.candidate) send({ type: 'ice', to: info.id, candidate: ev.candidate });
   };
 
+  pc.oniceconnectionstatechange = () => {
+    const st = pc.iceConnectionState;
+    if (st === 'failed' || st === 'disconnected') {
+      try { pc.restartIce(); } catch {}
+    }
+  };
+
   pc.ontrack = (ev) => {
-    const stream = ev.streams[0];
-    if (!stream) return;
+    const stream = ev.streams[0] || new MediaStream([ev.track]);
     audio.srcObject = stream;
-    audio.muted = true; // Route through Web Audio GainNode for 0-150% volume control
+    audio.muted = false;
+    audio.volume = store.myDeafened ? 0 : 1;
+    audio.play().catch(() => {});
     try {
       const ctx = ensureAudioCtx();
       const src = ctx.createMediaStreamSource(stream);
-      const gain = ctx.createGain();
       const analyser = ctx.createAnalyser();
       analyser.fftSize = 256;
       src.connect(analyser);
+      conn.analyser = analyser;
+      conn.data = new Uint8Array(new ArrayBuffer(analyser.fftSize));
+      const gain = ctx.createGain();
+      gain.gain.value = store.myDeafened ? 0 : 1;
       analyser.connect(gain);
       gain.connect(ctx.destination);
       conn.gain = gain;
-      conn.analyser = analyser;
-      conn.data = new Uint8Array(new ArrayBuffer(analyser.fftSize));
+      ctx.resume().then(() => applyPeerVolume(info.id)).catch(() => {});
       applyPeerVolume(info.id);
     } catch {
       audio.muted = false;
@@ -308,16 +325,23 @@ export async function startVoiceRoom(password: string): Promise<void> {
     const roomPort = s.port || 4790;
     const wsUrl = workerBase.replace(/^http/i, 'ws') + '/ws';
 
-    // Acquire host microphone
+    // Acquire host microphone (honors user's selected mic / Bluetooth headset!)
+    const selectedMic = useAppStore.getState().settings.micDeviceId || '';
     try {
-      localStream = await navigator.mediaDevices.getUserMedia({
-        audio: {
-          echoCancellation: s.echoCancellation,
-          noiseSuppression: s.noiseSuppression,
-          autoGainControl: true,
-        },
-        video: false,
-      });
+      const baseConstraints: MediaTrackConstraints = {
+        echoCancellation: s.echoCancellation,
+        noiseSuppression: s.noiseSuppression,
+        autoGainControl: true,
+        ...(selectedMic ? { deviceId: { exact: selectedMic } } : {}),
+      };
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({ audio: baseConstraints, video: false });
+      } catch {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: selectedMic ? { deviceId: { exact: selectedMic } } : true,
+          video: false,
+        });
+      }
       const ctx = ensureAudioCtx();
       const src = ctx.createMediaStreamSource(localStream);
       localAnalyser = ctx.createAnalyser();
@@ -357,6 +381,7 @@ export async function startVoiceRoom(password: string): Promise<void> {
       send({
         type: 'join',
         hostToken,
+        clientId: 'host',
         name: s.displayName || 'Host',
         avatar: s.avatar || '',
       });
@@ -380,6 +405,21 @@ export async function startVoiceRoom(password: string): Promise<void> {
         }
       } else if (m.type === 'peer-left' && typeof m.id === 'string') {
         closePeer(m.id);
+      } else if (m.type === 'peer-reconnecting' && typeof m.id === 'string') {
+        // Keep guest slot visible with loading spinner instead of removing them!
+        store.patchPeer(m.id, { reconnecting: Boolean(m.reconnecting), speaking: false });
+      } else if (m.type === 'peer-reconnected' && typeof m.id === 'string' && m.peer) {
+        const p = m.peer as VoicePeer;
+        store.patchPeer(m.id, { reconnecting: false, name: p.name, avatar: p.avatar, muted: p.muted });
+        // Recreate peer connection cleanly if old PC broke during network drop
+        const old = peerConns.get(m.id);
+        if (old && (old.pc.iceConnectionState === 'failed' || old.pc.iceConnectionState === 'closed' || old.pc.iceConnectionState === 'disconnected')) {
+          try { old.pc.close(); } catch {}
+          old.audio.srcObject = null;
+          old.audio.remove();
+          peerConns.delete(m.id);
+          createHostPeer(p, false);
+        }
       } else if (m.type === 'offer' && typeof m.from === 'string') {
         let conn = peerConns.get(m.from);
         if (!conn) {
@@ -428,6 +468,7 @@ export async function startVoiceRoom(password: string): Promise<void> {
 
 export async function stopVoiceRoom(): Promise<void> {
   syncWebVcRoom(false);
+  send({ type: 'leave' });
   cleanupClient();
   if (activeWorkerUrl) {
     const url = activeWorkerUrl;

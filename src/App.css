@@ -34,7 +34,7 @@
   background: radial-gradient(circle at 50% 50%, rgba(139, 92, 246, 0.03), transparent 70%);
   pointer-events: none;
   z-index: 1;
-  animation: pulse-bg 8s ease-in-out infinite;
+  animation: none;
 }
 
 @keyframes pulse-bg {
@@ -85,7 +85,7 @@
   font-size: 16px;
   line-height: 1;
   filter: drop-shadow(0 2px 4px rgba(139, 92, 246, 0.3));
-  animation: float-gentle 3s ease-in-out infinite;
+  animation: none;
 }
 
 @keyframes float-gentle {
@@ -143,7 +143,7 @@
 }
 
 .status-pill.detected .status-dot {
-  animation: pulse-dot 1.6s ease infinite;
+  animation: none;
 }
 
 @keyframes pulse-dot {
@@ -570,7 +570,7 @@
   border-color: rgba(139, 92, 246, 0.6);
   color: var(--accent-light);
   box-shadow: 0 0 16px var(--accent-glow), inset 0 1px 2px rgba(255,255,255,0.1);
-  animation: pulse-ring 2.5s ease infinite;
+  animation: none;
 }
 
 /* ── Avatar display ───────────────────────────────────────────── */
@@ -821,7 +821,7 @@
   border-radius: 50%;
   background: currentColor;
   box-shadow: 0 0 8px currentColor;
-  animation: pulse-dot 2s ease infinite;
+  animation: none;
 }
 
 .settings-close-btn {
@@ -1202,7 +1202,7 @@
   text-transform: uppercase;
   letter-spacing: 0.03em;
   box-shadow: 0 2px 8px var(--accent-glow);
-  animation: badge-pulse 2s ease infinite;
+  animation: none;
 }
 
 @keyframes badge-pulse {
@@ -1836,7 +1836,7 @@
     rgba(255,255,255,0.1) 50%, 
     rgba(255,255,255,0.0) 100%);
   background-size: 1000px 100%;
-  animation: shimmer 2s infinite;
+  animation: none;
 }
 
 /* Pulse ring effect for active elements */
@@ -2283,6 +2283,27 @@ button,
   border-radius: 6px;
   background: rgba(0, 0, 0, 0.72);
   color: #fca5a5;
+}
+
+.vc-ov-loading {
+  position: absolute;
+  inset: 0;
+  background: rgba(10, 12, 20, 0.62);
+  display: grid;
+  place-items: center;
+}
+
+.vc-ov-spinner {
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(255, 255, 255, 0.25);
+  border-top-color: #facc15;
+  animation: vc-spin 0.8s linear infinite;
+}
+
+@keyframes vc-spin {
+  to { transform: rotate(360deg); }
 }
 
 .vc-ov-tile-actions {

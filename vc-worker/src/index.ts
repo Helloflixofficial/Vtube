@@ -1,11 +1,12 @@
 // ============================================================
 // vc-worker/src/index.ts — Cloudflare Worker + Durable Object
 // Permanent HTTPS Voice Chat signaling server & Discord VC page
-//   - Zero laptop server or cloudflared.exe required
 //   - Max 6 peers including host, enforced in VoiceRoom DO
+//   - Duplicate prevention: unique clientId & case-insensitive name
+//   - Bad-internet grace window (45s): reserves slot & shows
+//     reconnecting/loading state instead of kicking
 //   - Password stored only as salted PBKDF2-SHA256 hash
 //   - Per-IP rate limiting (5 fails / 60s)
-//   - Validates names & 128x128 avatars; wipes state on End Room
 // ============================================================
 
 import { DurableObject } from 'cloudflare:workers';
@@ -21,11 +22,14 @@ interface PeerInfo {
   avatar: string;
   isHost: boolean;
   muted: boolean;
+  reconnecting?: boolean;
 }
 
 interface PeerConn {
-  ws: WebSocket;
+  ws: WebSocket | null;
   info: PeerInfo;
+  clientId: string;
+  graceTimer: ReturnType<typeof setTimeout> | null;
 }
 
 interface IceConfig {
@@ -45,6 +49,7 @@ const MAX_NAME_LEN = 24;
 const MAX_AVATAR_BYTES = 120 * 1024;
 const RATE_LIMIT_MAX_FAILS = 5;
 const RATE_LIMIT_WINDOW_MS = 60_000;
+const RECONNECT_GRACE_MS = 45_000;
 const PBKDF2_ITERATIONS = 100_000;
 
 function randomHex(bytes = 16): string {
@@ -106,7 +111,8 @@ function validateAvatar(raw: unknown): string | null {
   return s;
 }
 
-function sendJson(ws: WebSocket, payload: unknown): void {
+function sendJson(ws: WebSocket | null, payload: unknown): void {
+  if (!ws) return;
   try {
     ws.send(JSON.stringify(payload));
   } catch {
@@ -142,7 +148,7 @@ export class VoiceRoom extends DurableObject<Env> {
   private broadcast(payload: unknown, excludeId?: string): void {
     const raw = JSON.stringify(payload);
     for (const [id, peer] of this.peers) {
-      if (id === excludeId) continue;
+      if (id === excludeId || !peer.ws) continue;
       try {
         peer.ws.send(raw);
       } catch {
@@ -163,13 +169,30 @@ export class VoiceRoom extends DurableObject<Env> {
     this.failLog.set(ip, list);
   }
 
+  private removePeerFinal(id: string): void {
+    const peer = this.peers.get(id);
+    if (!peer) return;
+    if (peer.graceTimer) {
+      clearTimeout(peer.graceTimer);
+      peer.graceTimer = null;
+    }
+    this.peers.delete(id);
+    this.broadcast({ type: 'peer-left', id });
+  }
+
   private clearRoom(): void {
     this.broadcast({ type: 'room-ended' });
     for (const [, peer] of this.peers) {
-      try {
-        peer.ws.close(1000, 'Room ended');
-      } catch {
-        // Ignore
+      if (peer.graceTimer) {
+        clearTimeout(peer.graceTimer);
+        peer.graceTimer = null;
+      }
+      if (peer.ws) {
+        try {
+          peer.ws.close(1000, 'Room ended');
+        } catch {
+          // Ignore
+        }
       }
     }
     this.peers.clear();
@@ -258,6 +281,7 @@ export class VoiceRoom extends DurableObject<Env> {
   private attachSocket(ws: WebSocket, ip: string): void {
     let myId: string | null = null;
     let amHost = false;
+    let intentionalLeave = false;
 
     ws.addEventListener('message', async (ev) => {
       let msg: Record<string, unknown>;
@@ -290,6 +314,7 @@ export class VoiceRoom extends DurableObject<Env> {
 
         const incomingHostToken = String(msg.hostToken ?? msg.host_token ?? '');
         const isHostJoin = incomingHostToken.length > 0 && incomingHostToken === this.hostToken;
+        const clientId = String(msg.clientId ?? '').trim().slice(0, 64) || (isHostJoin ? 'host' : `c_${randomHex(8)}`);
 
         if (!isHostJoin && this.isRateLimited(ip, Date.now())) {
           sendJson(ws, {
@@ -298,12 +323,6 @@ export class VoiceRoom extends DurableObject<Env> {
             message: 'Too many wrong password attempts. Please wait a minute.',
           });
           ws.close(1008, 'Rate limited');
-          return;
-        }
-
-        if (this.peers.size >= MAX_PEERS) {
-          sendJson(ws, { type: 'error', code: 'room-full', message: 'Room is full (max 6 people).' });
-          ws.close(1008, 'Room full');
           return;
         }
 
@@ -320,6 +339,66 @@ export class VoiceRoom extends DurableObject<Env> {
           }
         }
 
+        // Check if this exact same account/clientId already has a slot (reconnecting or duplicate tab)
+        let reclaimId: string | null = null;
+        for (const [existingId, p] of this.peers) {
+          if (p.clientId === clientId) {
+            reclaimId = existingId;
+            break;
+          }
+        }
+
+        // Prevent OTHER accounts from using the same username (case-insensitive)
+        const nameLower = cleanName.toLowerCase();
+        for (const [existingId, p] of this.peers) {
+          if (existingId === reclaimId) continue;
+          if (!isHostJoin && p.info.name.toLowerCase() === nameLower) {
+            sendJson(ws, {
+              type: 'error',
+              code: 'duplicate-name',
+              message: `Username "${cleanName}" is already in this room.`,
+            });
+            return;
+          }
+        }
+
+        // Reclaim existing slot cleanly (no duplicate account, no kick!)
+        if (reclaimId) {
+          const prev = this.peers.get(reclaimId)!;
+          if (prev.graceTimer) {
+            clearTimeout(prev.graceTimer);
+            prev.graceTimer = null;
+          }
+          if (prev.ws && prev.ws !== ws) {
+            try {
+              prev.ws.close(1000, 'Reconnected from same account');
+            } catch {
+              // Ignore
+            }
+          }
+          prev.ws = ws;
+          prev.info.name = cleanName;
+          if (cleanAvatar) prev.info.avatar = cleanAvatar;
+          prev.info.reconnecting = false;
+
+          myId = reclaimId;
+          amHost = prev.info.isHost;
+
+          const otherPeers = Array.from(this.peers.values())
+            .filter((p) => p.info.id !== reclaimId)
+            .map((p) => p.info);
+
+          sendJson(ws, { type: 'joined', id: myId, isHost: amHost, reconnected: true, peers: otherPeers, ice: this.ice });
+          this.broadcast({ type: 'peer-reconnected', id: myId, peer: prev.info }, myId);
+          return;
+        }
+
+        if (this.peers.size >= MAX_PEERS) {
+          sendJson(ws, { type: 'error', code: 'room-full', message: 'Room is full (max 6 people).' });
+          ws.close(1008, 'Room full');
+          return;
+        }
+
         myId = `p_${randomHex(8)}`;
         amHost = isHostJoin;
 
@@ -330,9 +409,10 @@ export class VoiceRoom extends DurableObject<Env> {
           avatar: cleanAvatar,
           isHost: amHost,
           muted: false,
+          reconnecting: false,
         };
 
-        this.peers.set(myId, { ws, info });
+        this.peers.set(myId, { ws, info, clientId, graceTimer: null });
         sendJson(ws, { type: 'joined', id: myId, isHost: amHost, peers: existingPeers, ice: this.ice });
         this.broadcast({ type: 'peer-joined', peer: info }, myId);
         return;
@@ -340,17 +420,35 @@ export class VoiceRoom extends DurableObject<Env> {
 
       if (!myId) return;
 
+      if (type === 'leave') {
+        intentionalLeave = true;
+        const leftId = myId;
+        myId = null;
+        if (amHost) {
+          this.clearRoom();
+        } else {
+          this.removePeerFinal(leftId);
+        }
+        try { ws.close(1000, 'Left'); } catch {}
+        return;
+      }
+
+      if (type === 'ping') {
+        sendJson(ws, { type: 'pong' });
+        return;
+      }
+
       if (type === 'offer' || type === 'answer') {
         const to = String(msg.to ?? '');
         const target = this.peers.get(to);
-        if (target) sendJson(target.ws, { type, from: myId, sdp: msg.sdp });
+        if (target?.ws) sendJson(target.ws, { type, from: myId, sdp: msg.sdp });
         return;
       }
 
       if (type === 'ice') {
         const to = String(msg.to ?? '');
         const target = this.peers.get(to);
-        if (target) sendJson(target.ws, { type: 'ice', from: myId, candidate: msg.candidate });
+        if (target?.ws) sendJson(target.ws, { type: 'ice', from: myId, candidate: msg.candidate });
         return;
       }
 
@@ -367,7 +465,13 @@ export class VoiceRoom extends DurableObject<Env> {
         if (!me) return;
         const n = sanitizeName(msg.name);
         const a = validateAvatar(msg.avatar);
-        if (n) me.info.name = n;
+        if (n) {
+          const lower = n.toLowerCase();
+          const taken = Array.from(this.peers.values()).some(
+            (p) => p.info.id !== myId && p.info.name.toLowerCase() === lower
+          );
+          if (!taken) me.info.name = n;
+        }
         if (a !== null && a !== '') me.info.avatar = a;
         this.broadcast({ type: 'peer-profile', id: myId, name: me.info.name, avatar: me.info.avatar });
         return;
@@ -389,11 +493,10 @@ export class VoiceRoom extends DurableObject<Env> {
         const to = String(msg.to ?? '');
         const target = this.peers.get(to);
         if (target) {
+          if (target.graceTimer) clearTimeout(target.graceTimer);
           sendJson(target.ws, { type: 'kicked' });
-          try {
-            target.ws.close(1000, 'Kicked by host');
-          } catch {
-            // Ignore
+          if (target.ws) {
+            try { target.ws.close(1000, 'Kicked by host'); } catch {}
           }
           this.peers.delete(to);
           this.broadcast({ type: 'peer-left', id: to });
@@ -402,16 +505,25 @@ export class VoiceRoom extends DurableObject<Env> {
     });
 
     const onDisconnect = () => {
-      if (!myId) return;
-      const leftId = myId;
+      if (!myId || intentionalLeave) return;
+      const peer = this.peers.get(myId);
+      if (!peer || peer.ws !== ws) return;
+
+      peer.ws = null;
+      peer.info.reconnecting = true;
+      const id = myId;
       myId = null;
-      if (this.peers.delete(leftId)) {
+
+      // Reserve slot for 45s so bad internet users NEVER get kicked immediately!
+      this.broadcast({ type: 'peer-reconnecting', id, reconnecting: true });
+      if (peer.graceTimer) clearTimeout(peer.graceTimer);
+      peer.graceTimer = setTimeout(() => {
         if (amHost) {
           this.clearRoom();
         } else {
-          this.broadcast({ type: 'peer-left', id: leftId });
+          this.removePeerFinal(id);
         }
-      }
+      }, RECONNECT_GRACE_MS);
     };
 
     ws.addEventListener('close', onDisconnect);

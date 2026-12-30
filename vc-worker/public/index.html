@@ -91,6 +91,7 @@
       display: flex;
       flex-direction: column;
       gap: 14px;
+      padding-bottom: 16px;
     }
     .stage-top {
       display: flex; align-items: center; justify-content: space-between;
@@ -102,15 +103,14 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       gap: 10px;
       width: 100%;
-    }
-    @media (max-width: 440px) {
-      .tiles-grid { gap: 8px; }
-      .tile { min-height: 118px; }
+      align-items: stretch;
     }
     .tile {
       position: relative;
+      width: 100%;
+      min-width: 0;
       aspect-ratio: 16 / 10;
-      min-height: 132px;
+      min-height: 128px;
       border-radius: 14px;
       background: #2b2d38;
       border: 3px solid transparent;
@@ -120,6 +120,33 @@
       justify-content: center;
       transition: border-color 0.1s, box-shadow 0.1s;
     }
+    @media (max-width: 520px) {
+      body { padding: 10px; justify-content: flex-start; }
+      .stage { gap: 10px; padding-top: 8px; padding-bottom: 84px; }
+      .tiles-grid { gap: 8px; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .tile { aspect-ratio: 1 / 1; min-height: 120px; border-radius: 12px; }
+      .tile-av { width: 58px; height: 58px; font-size: 22px; }
+      .tile-name { font-size: 10.5px; max-width: calc(100% - 42px); }
+      .dock-row {
+        position: fixed;
+        left: 0;
+        right: 0;
+        bottom: 12px;
+        z-index: 40;
+        padding: 0 10px;
+      }
+    }
+    select {
+      width: 100%;
+      padding: 10px 10px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #0d0e13;
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+    }
+    select:focus { border-color: var(--accent); }
     .tile.speaking {
       border-color: var(--ok);
       box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.35), 0 0 18px rgba(34, 197, 94, 0.25);
@@ -179,6 +206,41 @@
       font-weight: 700;
       letter-spacing: 0.02em;
     }
+    .tile-loading {
+      position: absolute;
+      inset: 0;
+      background: rgba(8, 10, 16, 0.68);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+      color: #fde047;
+      font-size: 11px;
+      font-weight: 700;
+    }
+    .spinner {
+      width: 24px;
+      height: 24px;
+      border-radius: 50%;
+      border: 3px solid rgba(255, 255, 255, 0.22);
+      border-top-color: #facc15;
+      animation: spin 0.8s linear infinite;
+    }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    .net-banner {
+      display: none;
+      width: 100%;
+      padding: 9px 12px;
+      border-radius: 10px;
+      background: rgba(250, 204, 21, 0.14);
+      border: 1px solid rgba(250, 204, 21, 0.48);
+      color: #fef08a;
+      font-size: 12px;
+      font-weight: 600;
+      text-align: center;
+    }
+    .net-banner.show { display: block; }
 
     /* ── Bottom Discord Control Bar (grouped icon pills + red leave) ── */
     .dock-row {
@@ -310,6 +372,7 @@
     </div>
 
     <button type="button" class="audio-unlock" id="unlock-btn">🔊 Tap to enable audio</button>
+    <div class="net-banner" id="net-banner">⚠️ Poor internet — waiting to reconnect automatically…</div>
 
     <div class="screen-stage" id="screen-stage">
       <video id="screen-video" autoplay playsinline muted></video>
@@ -347,6 +410,12 @@
       </div>
       <label>Tile color</label>
       <div class="swatches" id="edit-swatches"></div>
+      <label for="mic-select">Microphone</label>
+      <select id="mic-select"></select>
+      <div id="spk-wrap" class="hidden">
+        <label for="spk-select">Speaker / Earphones</label>
+        <select id="spk-select"></select>
+      </div>
       <div class="profile-actions">
         <button type="button" class="btn-ghost" id="edit-cancel">Cancel</button>
         <button type="button" class="btn-primary" id="edit-save" style="margin-top:0">Save</button>
@@ -368,13 +437,56 @@
 
     let ws = null, myId = null, localStream = null, screenStream = null, audioCtx = null;
     let myName = '', myAvatar = '', myColor = TILE_COLORS[4], isMuted = false, isDeafened = false;
+    let roomPassword = '', intentionalLeave = false, reconnectTimer = null, pingTimer = null;
     let editAvatarDraft = '', editColorDraft = myColor;
     let iceServers = [{ urls: 'stun:stun.l.google.com:19302' }];
     const peers = new Map(); // id -> { info, pc, audio, analyser, data, pendingIce, speaking }
     let speakTimer = null;
 
+    // Persistent client ID so the same device reclaims its slot (never creates 4-5 duplicates!)
+    function getClientId() {
+      try {
+        let id = localStorage.getItem('vc_client_id');
+        if (!id) {
+          id = 'c_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+          localStorage.setItem('vc_client_id', id);
+        }
+        return id;
+      } catch (_) {
+        return 'c_' + Math.random().toString(36).slice(2);
+      }
+    }
+    const CLIENT_ID = getClientId();
+
+    function saveProfileLocal() {
+      try {
+        localStorage.setItem('vc_profile', JSON.stringify({ name: myName, avatar: myAvatar, color: myColor }));
+      } catch (_) {}
+    }
+
+    function loadProfileLocal() {
+      try {
+        const raw = localStorage.getItem('vc_profile');
+        if (!raw) return;
+        const p = JSON.parse(raw);
+        if (p.name) { myName = p.name; $('name').value = p.name; }
+        if (p.avatar && /^data:image\/(png|jpeg|webp);base64,/.test(p.avatar)) {
+          myAvatar = p.avatar;
+          const prev = $('av-prev'); prev.textContent = '';
+          const img = document.createElement('img'); img.src = myAvatar; prev.appendChild(img);
+        }
+        if (p.color) myColor = p.color;
+      } catch (_) {}
+    }
+
     const $ = (id) => document.getElementById(id);
     const showErr = (id, msg) => { const el = $(id); el.textContent = msg; el.style.display = msg ? 'block' : 'none'; };
+    const setNetBanner = (show, text) => {
+      const el = $('net-banner');
+      if (text) el.textContent = text;
+      el.classList.toggle('show', Boolean(show));
+    };
+    loadProfileLocal();
 
     // Tile color picker
     TILE_COLORS.forEach((c) => {
@@ -459,6 +571,91 @@
       return audioCtx;
     }
 
+    let selectedMicId = '', selectedSpkId = '';
+    const IS_MOBILE_OR_TAB =
+      !navigator.mediaDevices ||
+      !navigator.mediaDevices.getDisplayMedia ||
+      /Android|iPhone|iPad|iPod|Mobile|Tablet|Silk/i.test(navigator.userAgent);
+    if (IS_MOBILE_OR_TAB) {
+      $('share-btn').classList.add('hidden');
+    }
+
+    async function refreshAudioDeviceSelects() {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+      try {
+        const list = await navigator.mediaDevices.enumerateDevices();
+        const micSel = $('mic-select');
+        micSel.textContent = '';
+        const defMic = document.createElement('option');
+        defMic.value = ''; defMic.textContent = 'Default Microphone';
+        micSel.appendChild(defMic);
+        list.filter((d) => d.kind === 'audioinput').forEach((d, idx) => {
+          const opt = document.createElement('option');
+          opt.value = d.deviceId;
+          opt.textContent = d.label || `Microphone ${idx + 1}`;
+          if (d.deviceId === selectedMicId) opt.selected = true;
+          micSel.appendChild(opt);
+        });
+
+        const spks = list.filter((d) => d.kind === 'audiooutput');
+        const spkWrap = $('spk-wrap');
+        const canSink = typeof HTMLMediaElement !== 'undefined' && 'setSinkId' in HTMLMediaElement.prototype;
+        if (canSink && spks.length > 0) {
+          spkWrap.classList.remove('hidden');
+          const spkSel = $('spk-select');
+          spkSel.textContent = '';
+          const defSpk = document.createElement('option');
+          defSpk.value = ''; defSpk.textContent = 'Default Speaker / Earphones';
+          spkSel.appendChild(defSpk);
+          spks.forEach((d, idx) => {
+            const opt = document.createElement('option');
+            opt.value = d.deviceId;
+            opt.textContent = d.label || `Output ${idx + 1}`;
+            if (d.deviceId === selectedSpkId) opt.selected = true;
+            spkSel.appendChild(opt);
+          });
+        } else {
+          spkWrap.classList.add('hidden');
+        }
+      } catch (_) {}
+    }
+
+    async function switchMicDevice(deviceId) {
+      selectedMicId = deviceId;
+      try {
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio: deviceId
+            ? { deviceId: { exact: deviceId }, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
+            : { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false,
+        });
+        const newTrack = stream.getAudioTracks()[0];
+        if (!newTrack) return;
+        newTrack.enabled = !isMuted;
+        for (const [, entry] of peers) {
+          const sender = entry.pc.getSenders().find((s) => s.track && s.track.kind === 'audio');
+          if (sender) sender.replaceTrack(newTrack).catch(() => {});
+        }
+        if (localStream) localStream.getTracks().forEach((t) => t.stop());
+        localStream = stream;
+        startSpeakingLoop();
+      } catch (err) {
+        showErr('room-err', 'Could not switch microphone. Check device permissions.');
+      }
+    }
+
+    async function switchSpeakerDevice(deviceId) {
+      selectedSpkId = deviceId;
+      for (const [, entry] of peers) {
+        if (entry.audio && typeof entry.audio.setSinkId === 'function') {
+          try { await entry.audio.setSinkId(deviceId); } catch (_) {}
+        }
+      }
+    }
+
+    $('mic-select').onchange = (e) => switchMicDevice(e.target.value);
+    $('spk-select').onchange = (e) => switchSpeakerDevice(e.target.value);
+
     function makeTile(id, info, isSelf) {
       const tile = document.createElement('div');
       tile.className = 'tile';
@@ -484,7 +681,16 @@
         tile.appendChild(badge);
       }
 
-      if (info.muted) {
+      if (info.reconnecting) {
+        const ld = document.createElement('div');
+        ld.className = 'tile-loading';
+        const sp = document.createElement('div');
+        sp.className = 'spinner';
+        const tx = document.createElement('span');
+        tx.textContent = 'Reconnecting…';
+        ld.append(sp, tx);
+        tile.appendChild(ld);
+      } else if (info.muted) {
         const mute = document.createElement('div');
         mute.className = 'tile-mute';
         mute.innerHTML = MUTED_SVG;
@@ -573,15 +779,25 @@
         }
         audio.srcObject = stream;
         audio.muted = isDeafened;
+        if (selectedSpkId && typeof audio.setSinkId === 'function') {
+          audio.setSinkId(selectedSpkId).catch(() => {});
+        }
         const pr = audio.play();
         if (pr && pr.catch) {
           pr.catch(() => { $('unlock-btn').style.display = 'block'; });
         }
         attachMeter(stream, entry);
       };
+      pc.oniceconnectionstatechange = () => {
+        if (pc.iceConnectionState === 'failed' || pc.iceConnectionState === 'disconnected') {
+          try { pc.restartIce(); } catch (_) {}
+        }
+      };
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === 'failed') {
-          showErr('room-err', 'A peer connection failed (their network may need a TURN server).');
+          showErr('room-err', 'Weak connection — trying to restore audio automatically…');
+        } else if (pc.connectionState === 'connected') {
+          showErr('room-err', '');
         }
       };
 
@@ -643,6 +859,9 @@
     refreshDockIcons();
 
     function cleanup(msg) {
+      intentionalLeave = true;
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+      if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
       stopScreenShare();
       if (speakTimer) { clearInterval(speakTimer); speakTimer = null; }
       for (const [, p] of peers) {
@@ -654,55 +873,94 @@
       if (audioCtx) { audioCtx.close().catch(() => {}); audioCtx = null; }
       if (ws) { try { ws.close(); } catch (_) {} ws = null; }
       myId = null;
+      setNetBanner(false);
       $('unlock-btn').style.display = 'none';
       $('room-view').classList.add('hidden');
       $('join-view').classList.remove('hidden');
       if (msg) showErr('join-err', msg);
     }
 
-    $('join-btn').onclick = async () => {
-      const pw = $('pw').value.trim();
-      myName = $('name').value.trim();
-      if (!pw) return showErr('join-err', 'Please enter the room password.');
-      if (!myName) return showErr('join-err', 'Please enter your name.');
-      showErr('join-err', '');
+    function scheduleReconnect() {
+      if (intentionalLeave || !roomPassword || reconnectTimer) return;
+      setNetBanner(true, '⚠️ Poor internet — waiting to reconnect automatically…');
+      reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        if (!intentionalLeave) connectSocket(true);
+      }, 2500);
+    }
 
-      // Resume audio context inside user gesture so remote audio plays immediately
-      ensureAudioCtx();
-
-      try {
-        localStream = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-          video: false,
-        });
-      } catch (err) {
-        return showErr('join-err', 'Microphone is blocked or not found. Allow mic access in your browser and try again.');
-      }
-
+    function connectSocket(isRetry) {
       const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
       ws = new WebSocket(`${proto}//${location.host}/ws`);
-      ws.onopen = () => send({ type: 'join', password: pw, name: myName, avatar: myAvatar });
-      ws.onerror = () => cleanup('Could not connect to the voice room.');
-      ws.onclose = () => { if (myId) cleanup('Disconnected from the room.'); };
+      ws.onopen = () => {
+        if (pingTimer) clearInterval(pingTimer);
+        pingTimer = setInterval(() => send({ type: 'ping' }), 20000);
+        send({
+          type: 'join',
+          password: roomPassword,
+          clientId: CLIENT_ID,
+          name: myName,
+          avatar: myAvatar,
+        });
+      };
+      ws.onerror = () => {
+        if (!isRetry && !myId) showErr('join-err', 'Could not connect — retrying…');
+        scheduleReconnect();
+      };
+      ws.onclose = () => {
+        if (pingTimer) { clearInterval(pingTimer); pingTimer = null; }
+        if (!intentionalLeave) {
+          if (myId) {
+            // Stay inside VC screen with loading banner instead of kicking to profile setup!
+            scheduleReconnect();
+          } else if (isRetry) {
+            scheduleReconnect();
+          }
+        }
+      };
       ws.onmessage = async (ev) => {
         let m; try { m = JSON.parse(ev.data); } catch { return; }
+        if (m.type === 'pong') return;
         if (m.type === 'error') {
-          showErr('join-err', m.message || 'Join failed.');
-          if (m.code === 'room-full' || m.code === 'rate-limited') cleanup(m.message);
+          if (m.code === 'room-full' || m.code === 'rate-limited' || m.code === 'duplicate-name' || m.code === 'bad-password') {
+            showErr('join-err', m.message || 'Join failed.');
+            if (!myId) cleanup(m.message);
+          } else {
+            showErr('room-err', m.message || 'Connection issue.');
+          }
         } else if (m.type === 'joined') {
           myId = m.id;
+          setNetBanner(false);
           const ic = m.ice || {};
           iceServers = [{ urls: ic.stunUrl || 'stun:stun.l.google.com:19302' }];
           if (ic.turnUrl) iceServers.push({ urls: ic.turnUrl, username: ic.turnUsername || '', credential: ic.turnCredential || '' });
+          saveProfileLocal();
           $('join-view').classList.add('hidden');
           $('room-view').classList.remove('hidden');
           showErr('room-err', '');
+          for (const [, old] of peers) {
+            try { old.pc.close(); } catch (_) {}
+            if (old.audio) { old.audio.srcObject = null; old.audio.remove(); }
+          }
+          peers.clear();
           for (const p of (m.peers || [])) createPeerConnection(p, true);
           renderGrid();
           startSpeakingLoop();
         } else if (m.type === 'peer-joined') {
           if (m.peer && m.peer.id !== myId && !peers.has(m.peer.id)) {
             createPeerConnection(m.peer, false);
+          }
+        } else if (m.type === 'peer-reconnecting') {
+          const entry = peers.get(m.id);
+          if (entry) { entry.info.reconnecting = true; renderGrid(); }
+        } else if (m.type === 'peer-reconnected') {
+          const entry = peers.get(m.id);
+          if (entry && m.peer) {
+            entry.info.reconnecting = false;
+            entry.info.name = m.peer.name || entry.info.name;
+            if (m.peer.avatar) entry.info.avatar = m.peer.avatar;
+            entry.info.muted = Boolean(m.peer.muted);
+            renderGrid();
           }
         } else if (m.type === 'peer-left') {
           const p = peers.get(m.id);
@@ -744,6 +1002,7 @@
           if (m.id === myId) {
             if (m.name) myName = m.name;
             if (m.avatar) myAvatar = m.avatar;
+            saveProfileLocal();
             renderGrid();
           } else {
             const entry = peers.get(m.id);
@@ -764,6 +1023,30 @@
           cleanup('The host ended the room.');
         }
       };
+    }
+
+    $('join-btn').onclick = async () => {
+      roomPassword = $('pw').value.trim();
+      myName = $('name').value.trim();
+      if (!roomPassword) return showErr('join-err', 'Please enter the room password.');
+      if (!myName) return showErr('join-err', 'Please enter your name.');
+      showErr('join-err', '');
+      intentionalLeave = false;
+      saveProfileLocal();
+
+      // Resume audio context inside user gesture so remote audio plays immediately
+      ensureAudioCtx();
+
+      try {
+        localStream = await navigator.mediaDevices.getUserMedia({
+          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
+          video: false,
+        });
+      } catch (err) {
+        return showErr('join-err', 'Microphone is blocked or not found. Allow mic access in your browser and try again.');
+      }
+
+      connectSocket(false);
     };
 
     $('mute-btn').onclick = () => {
@@ -819,6 +1102,7 @@
         sw.appendChild(b);
       });
       $('profile-modal').classList.remove('hidden');
+      refreshAudioDeviceSelects();
     };
     $('edit-av-btn').onclick = () => $('edit-av-file').click();
     $('edit-av-file').onchange = async (e) => {
@@ -841,7 +1125,12 @@
       renderGrid();
       $('profile-modal').classList.add('hidden');
     };
-    $('leave-btn').onclick = () => cleanup('');
+    $('leave-btn').onclick = () => {
+      intentionalLeave = true;
+      send({ type: 'leave' });
+      // Wait briefly so the server processes 'leave' BEFORE the socket closes (instant removal on host!)
+      setTimeout(() => cleanup(''), 120);
+    };
   </script>
 </body>
 </html>
